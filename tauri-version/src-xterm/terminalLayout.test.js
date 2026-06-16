@@ -80,14 +80,17 @@ test("terminal layout keeps file manager docked by default", () => {
   assert.equal(html.includes('<summary data-action="open-sftp">'), true);
 });
 
-test("terminal layout uses a dual-pane file manager", () => {
+test("terminal layout uses a FinalShell-style remote-first file manager", () => {
   const html = renderHtml();
 
   assert.equal(html.includes('id="fileServerTitle"'), true);
-  assert.equal(html.includes('class="dual-file-manager"'), true);
+  assert.equal(html.includes('class="finalshell-file-manager"'), true);
   assert.equal(html.includes('id="localFileList"'), true);
   assert.equal(html.includes('id="localPlaces"'), true);
   assert.equal(html.includes('id="remoteFileList"'), true);
+  assert.equal(html.includes('id="remoteFileTree"'), true);
+  assert.equal(html.includes('id="remoteFileActions"'), true);
+  assert.equal(html.includes('id="remoteUploadDropzone"'), true);
   assert.equal(html.includes('id="localPathInput"'), true);
   assert.equal(html.includes('Windows 主页'), true);
   assert.equal(html.includes('id="remotePathInput"'), true);
@@ -97,7 +100,7 @@ test("terminal layout uses a dual-pane file manager", () => {
   assert.equal(html.includes('id="downloadSelectedFile"'), true);
   assert.equal(html.includes('id="syncFilePanels"'), true);
   assert.equal(html.includes('id="transferQueueList"'), true);
-  assert.equal(html.includes('id="remoteFileTree"'), false);
+  assert.equal(html.includes('class="dual-file-manager"'), false);
 });
 
 test("terminal layout includes sidebar server metrics", () => {

@@ -1146,7 +1146,7 @@ kbd,
 
 .workspace-dock {
   min-height: 35px;
-  max-height: min(42vh, 430px);
+  max-height: min(34vh, 320px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1196,7 +1196,7 @@ kbd,
   min-height: 0;
   overflow: auto;
   border-top: 1px solid var(--tokyo-bg-hl);
-  padding: 10px 14px;
+  padding: 8px 12px;
   background: var(--tokyo-bg-dark);
 }
 
@@ -1268,15 +1268,15 @@ kbd,
 }
 
 .file-manager-header {
-  min-height: 48px;
+  min-height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   border: 1px solid var(--tokyo-bg-hl);
   border-bottom: 0;
-  border-radius: 8px 8px 0 0;
-  padding: 8px 12px;
+  border-radius: 6px 6px 0 0;
+  padding: 6px 10px;
   background: rgba(41, 46, 66, 0.72);
 }
 
@@ -1311,48 +1311,69 @@ kbd,
   font-weight: 800;
 }
 
-.dual-file-manager {
+.finalshell-file-manager {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 8px;
   border: 1px solid var(--tokyo-bg-hl);
   border-radius: 0 0 8px 8px;
-  padding: 10px;
+  padding: 8px;
   background: #171820;
 }
 
-.local-file-shell {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
+.local-upload-strip,
+.remote-file-workspace {
   min-height: 0;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-radius: 6px;
+  background: rgba(22, 24, 32, 0.88);
+  overflow: hidden;
 }
 
-.local-places {
+.local-upload-strip {
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+}
+
+.remote-file-workspace {
+  display: grid;
+  grid-template-columns: 138px minmax(0, 1fr);
+}
+
+.local-places,
+.remote-tree {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  border-right: 1px solid var(--tokyo-bg-hl);
-  padding: 8px;
+  gap: 4px;
+  padding: 7px;
   background: rgba(17, 17, 26, 0.32);
 }
 
-.local-place {
-  min-height: 30px;
-  border-radius: 6px;
-  padding: 0 8px;
+.local-places {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--tokyo-bg-hl);
+}
+
+.remote-tree {
+  flex-direction: column;
+  border-right: 1px solid var(--tokyo-bg-hl);
+}
+
+.local-place,
+.remote-tree button {
+  min-height: 26px;
+  border-radius: 5px;
+  padding: 0 7px;
   color: var(--tokyo-fg);
   text-align: left;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .local-place:hover,
-.local-place.is-selected {
+.local-place.is-selected,
+.remote-tree button:hover,
+.remote-tree button.is-selected {
   color: var(--tokyo-fg-strong);
   background: rgba(51, 70, 124, 0.6);
-}
-
-.file-browser {
-  min-width: 0;
 }
 
 .tool-panel[data-active-tool="sftp"] .tool-command-field,
@@ -1369,12 +1390,12 @@ kbd,
 }
 
 .file-pane-toolbar {
-  min-height: 42px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--tokyo-bg-hl);
   background: rgba(41, 46, 66, 0.62);
 }
@@ -1391,6 +1412,23 @@ kbd,
   font-size: 11px;
 }
 
+.remote-file-browser {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.remote-path-bar {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--tokyo-bg-hl);
+  padding: 6px 10px;
+  background: rgba(41, 46, 66, 0.46);
+}
+
 .file-path-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1400,6 +1438,16 @@ kbd,
   border-bottom: 1px solid var(--tokyo-bg-hl);
   color: var(--tokyo-comment);
   font-size: 11px;
+}
+
+.file-path-field.compact {
+  border-bottom: 0;
+  padding: 7px 8px 0;
+}
+
+.file-path-field.inline {
+  padding: 0;
+  border-bottom: 0;
 }
 
 .file-path-field input {
@@ -1426,10 +1474,46 @@ kbd,
   font-weight: 800;
 }
 
+.remote-head {
+  padding-left: 32px;
+}
+
 .file-list {
-  height: clamp(190px, 30vh, 360px);
+  height: clamp(104px, 18vh, 176px);
   overflow: auto;
   padding: 6px 0;
+}
+
+.remote-primary-list {
+  height: clamp(136px, 22vh, 220px);
+}
+
+.local-compact-list {
+  height: 88px;
+}
+
+.local-list-label {
+  padding: 3px 8px 0;
+  color: var(--tokyo-comment);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.local-upload-dropzone {
+  display: grid;
+  gap: 3px;
+  margin: 7px 8px;
+  border: 1px dashed rgba(122, 162, 247, 0.38);
+  border-radius: 6px;
+  padding: 8px;
+  color: var(--tokyo-comment);
+  background: rgba(122, 162, 247, 0.08);
+  font-size: 11px;
+}
+
+.local-upload-dropzone strong {
+  color: var(--tokyo-fg-strong);
+  font-size: 12px;
 }
 
 .file-list-row {
@@ -1518,6 +1602,38 @@ kbd,
   padding: 8px 10px;
 }
 
+.transfer-preview-row {
+  min-height: 30px;
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) 48px;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid rgba(41, 46, 66, 0.7);
+  padding: 6px 2px;
+  color: var(--tokyo-comment);
+  font-size: 11px;
+}
+
+.transfer-preview-row:first-child {
+  border-top: 0;
+}
+
+.transfer-preview-row strong {
+  color: var(--tokyo-fg-strong);
+}
+
+.transfer-preview-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-preview-row em {
+  color: var(--tokyo-comment);
+  font-style: normal;
+  text-align: right;
+}
+
 .file-list-limit-note {
   margin: 6px 10px;
   border: 1px dashed var(--tokyo-bg-hl);
@@ -1529,15 +1645,15 @@ kbd,
 }
 
 @media (max-width: 980px) {
-  .dual-file-manager {
+  .finalshell-file-manager {
     grid-template-columns: 1fr;
   }
 
-  .local-file-shell {
+  .remote-file-workspace {
     grid-template-columns: 1fr;
   }
 
-  .local-places {
+  .remote-tree {
     flex-direction: row;
     overflow-x: auto;
     border-right: 0;

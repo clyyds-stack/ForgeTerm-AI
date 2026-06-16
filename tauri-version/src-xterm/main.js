@@ -116,7 +116,7 @@ function setCurrentServerSummary(title = "未连接", target = "连接后显示�
   setText("#currentServerName", title);
   setText("#currentServerTarget", target);
   setText("#fileServerTitle", target === "连接后显示实时状态" ? "未连接服务器" : target);
-  setText("#fileServerSubtitle", target === "连接后显示实时状态" ? "左本地，右远程，适合上传、下载和同步" : "Ubuntu - SSH");
+  setText("#fileServerSubtitle", target === "连接后显示实时状态" ? "连接后显示远程目录，可从本地上传文件" : "远程目录 · SSH/SFTP");
 }
 
 function setAiConfigExpanded(expanded) {

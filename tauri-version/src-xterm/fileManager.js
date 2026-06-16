@@ -67,8 +67,47 @@ export function createFileManager({
     selectedLocal: null,
     selectedRemote: null,
     localEntries: [],
-    remoteEntries: []
+    remoteEntries: [],
+    transferPreviews: []
   };
+
+  function addTransferPreview(label, command) {
+    state.transferPreviews = [
+      {
+        label,
+        command,
+        createdAt: new Date().toLocaleTimeString("zh-CN", {
+          hour: "2-digit",
+          minute: "2-digit"
+        })
+      },
+      ...state.transferPreviews
+    ].slice(0, 4);
+    renderTransferQueue();
+  }
+
+  function renderTransferQueue() {
+    const list = document.querySelector("#transferQueueList");
+    if (!list) return;
+    if (!state.transferPreviews.length) {
+      setElementNote(list, "暂无传输任务");
+      return;
+    }
+    list.replaceChildren(
+      ...state.transferPreviews.map((item) => {
+        const row = document.createElement("div");
+        row.className = "transfer-preview-row";
+        const title = document.createElement("strong");
+        title.textContent = item.label;
+        const command = document.createElement("span");
+        command.textContent = item.command;
+        const time = document.createElement("em");
+        time.textContent = item.createdAt;
+        row.replaceChildren(title, command, time);
+        return row;
+      })
+    );
+  }
 
   function createFileListRow({ side, entry, path }) {
     const row = document.createElement("button");
@@ -156,6 +195,15 @@ export function createFileManager({
     renderLocalPlaces();
     renderFilePanel("local");
     renderFilePanel("remote");
+    renderRemoteTree();
+    renderTransferQueue();
+  }
+
+  function renderRemoteTree() {
+    document.querySelectorAll("#remoteFileTree [data-remote-path]").forEach((button) => {
+      const path = button.dataset.remotePath || "/";
+      button.classList.toggle("is-selected", path === state.remotePath);
+    });
   }
 
   async function loadRemoteDirectory(path = "/", options = {}) {
@@ -204,13 +252,16 @@ export function createFileManager({
     const remote = `${username}@${host || "host"}:${remotePath || "/tmp/file"}`;
     const command = direction === "download" ? `scp ${remote} ${localPath || "."}` : `scp ${localPath || "./file"} ${remote}`;
     setToolCommand(command);
+    addTransferPreview(direction === "download" ? "下载预览" : "上传预览", command);
   }
 
   function buildSyncCommand() {
     const { host, username } = currentServerTarget();
     const localPath = quoteShellValue(value("localPathInput") || state.localPath || ".");
     const remotePath = quoteShellValue(value("remotePathInput") || state.remotePath || "/");
-    setToolCommand(`rsync -av ${localPath}/ ${username}@${host || "host"}:${remotePath}/`);
+    const command = `rsync -av ${localPath}/ ${username}@${host || "host"}:${remotePath}/`;
+    setToolCommand(command);
+    addTransferPreview("同步预览", command);
     setStatus("已生成同步命令；如需删除远程多余文件，请手动追加 --delete 并确认风险。", "warning");
   }
 
@@ -236,6 +287,9 @@ export function createFileManager({
     document.querySelector("#uploadSelectedFile")?.addEventListener("click", () => buildFileTransferCommand("upload"));
     document.querySelector("#downloadSelectedFile")?.addEventListener("click", () => buildFileTransferCommand("download"));
     document.querySelector("#syncFilePanels")?.addEventListener("click", buildSyncCommand);
+    document.querySelectorAll("#remoteFileTree [data-remote-path]").forEach((button) => {
+      button.addEventListener("click", () => loadRemoteDirectory(button.dataset.remotePath || "/"));
+    });
   }
 
   return {
