@@ -80,6 +80,17 @@ async function previewInvokeCommand(command, args = {}) {
     };
   }
 
+  if (command === "local_directory_list") {
+    return {
+      path: args.request?.path || ".",
+      entries: [
+        { name: "Desktop", kind: "dir", size: 0, modifiedAt: "preview" },
+        { name: "Downloads", kind: "dir", size: 0, modifiedAt: "preview" },
+        { name: "deploy.zip", kind: "file", size: 4096, modifiedAt: "preview" }
+      ]
+    };
+  }
+
   if (command === "server_metrics_current") {
     return {
       cpuUsagePercent: "23.4",

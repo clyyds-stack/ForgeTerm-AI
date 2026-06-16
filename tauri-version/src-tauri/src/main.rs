@@ -14,6 +14,8 @@ use ai_settings_store::{
 use deepseek_client::send_deepseek_request;
 use terminal_session::{RemoteDirectoryListing, TerminalConnectConfig, TerminalSessionManager};
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::State;
@@ -71,6 +73,12 @@ struct DeleteServerProfileRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RemoteDirectoryListRequest {
+    path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalDirectoryListRequest {
     path: String,
 }
 
@@ -134,6 +142,49 @@ async fn remote_directory_list(
     tauri::async_runtime::spawn_blocking(move || manager.list_directory(request.path))
         .await
         .map_err(|error| format!("读取远程目录任务失败: {error}"))?
+}
+
+#[tauri::command]
+fn local_directory_list(request: LocalDirectoryListRequest) -> Result<RemoteDirectoryListing, String> {
+    let requested = if request.path.trim().is_empty() {
+        ".".to_string()
+    } else {
+        request.path.trim().to_string()
+    };
+    let path = PathBuf::from(&requested);
+    let entries = fs::read_dir(&path)
+        .map_err(|error| format!("读取本地目录失败: {error}"))?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let metadata = entry.metadata().ok()?;
+            let file_type = entry.file_type().ok()?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            let kind = if file_type.is_dir() {
+                "dir"
+            } else if file_type.is_symlink() {
+                "link"
+            } else {
+                "file"
+            };
+            let modified_at = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs().to_string())
+                .unwrap_or_default();
+            Some(terminal_session::RemoteDirectoryEntry {
+                name,
+                kind: kind.to_string(),
+                size: metadata.len(),
+                modified_at,
+            })
+        })
+        .collect();
+
+    Ok(RemoteDirectoryListing {
+        path: path.to_string_lossy().to_string(),
+        entries,
+    })
 }
 
 #[tauri::command]
@@ -343,6 +394,7 @@ fn main() {
             terminal_resize,
             terminal_disconnect,
             remote_directory_list,
+            local_directory_list,
             server_metrics_current,
             terminal_explain,
             terminal_command_suggestion,
