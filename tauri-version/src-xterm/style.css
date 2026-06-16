@@ -300,6 +300,26 @@ select:focus-visible {
   color: var(--tokyo-comment);
 }
 
+.group-spacer {
+  flex: 1;
+}
+
+.group-add-button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--tokyo-blue);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.group-add-button:hover {
+  color: var(--tokyo-fg-strong);
+  background: var(--tokyo-bg-hl);
+}
+
 .server-items {
   display: flex;
   flex-direction: column;
@@ -438,21 +458,6 @@ select:focus-visible {
   font-size: 12px;
 }
 
-.server-config-panel {
-  margin-top: 8px;
-  border: 1px solid var(--tokyo-bg-hl);
-  border-radius: 8px;
-  background: rgba(22, 22, 30, 0.72);
-}
-
-.server-config-panel summary {
-  cursor: pointer;
-  padding: 8px 9px;
-  color: var(--tokyo-blue);
-  font-size: 12px;
-  font-weight: 800;
-}
-
 .connection-form,
 .ai-config-details {
   display: flex;
@@ -548,6 +553,57 @@ button.primary:hover {
   border-top: 1px solid var(--tokyo-bg-hl);
   padding: 10px 10px 12px;
   background: var(--tokyo-bg-deep);
+}
+
+.server-drawer {
+  position: fixed;
+  top: 36px;
+  bottom: 0;
+  left: 196px;
+  z-index: 12;
+  width: 292px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid var(--tokyo-bg-hl);
+  border-left: 1px solid var(--tokyo-bg-hl);
+  padding: 14px;
+  color: var(--tokyo-fg);
+  background: #161924;
+  box-shadow: 18px 0 42px rgba(0, 0, 0, 0.38);
+  transform: translateX(-12px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.server-drawer.open {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.server-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drawer-title {
+  color: var(--tokyo-fg-strong);
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.drawer-subtitle {
+  margin-top: 5px;
+  color: var(--tokyo-comment);
+  font-size: 11px;
+}
+
+.server-drawer-form {
+  padding: 0;
 }
 
 .actions-title {

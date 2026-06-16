@@ -30,10 +30,15 @@ test("terminal layout starts from real empty connection state", () => {
   assert.equal(html.includes("等待连接 SSH 会话"), true);
 });
 
-test("terminal sidebar keeps secondary controls compact by default", () => {
+test("terminal sidebar moves server creation into a side drawer", () => {
   const html = renderHtml();
 
-  assert.equal(html.includes('<details class="server-config-panel" open>'), false);
-  assert.equal(html.includes('<details class="server-config-panel">'), true);
+  assert.equal(html.includes('class="server-config-panel"'), false);
   assert.equal(html.includes('class="server-add-row"'), false);
+  assert.equal(html.includes('id="openServerDrawer"'), true);
+  assert.equal(html.includes('id="serverDrawer"'), true);
+  assert.equal(html.includes('id="serverName"'), true);
+  assert.equal(html.includes('id="serverHost"'), true);
+  assert.equal(html.includes('id="serverUsername"'), true);
+  assert.equal(html.includes('id="serverPassword"'), true);
 });

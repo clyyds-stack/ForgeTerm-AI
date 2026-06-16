@@ -45,33 +45,17 @@ const terminalLayout = `
 
       <div class="server-scroll">
         <section class="server-group server-list-section" aria-labelledby="serverListTitle">
-          <button class="group-heading" type="button" aria-expanded="true">
+          <div class="group-heading">
             <span>⌄</span>
             <span id="serverListTitle">服务器列表</span>
             <span class="group-count" id="serverListCount">0</span>
-          </button>
+            <span class="group-spacer"></span>
+            <button class="group-add-button" id="openServerDrawer" type="button" aria-label="添加服务器" title="添加服务器">+</button>
+          </div>
           <div class="server-list server-items" id="serverList" aria-live="polite">
             <div class="empty-note">暂无服务器</div>
           </div>
         </section>
-
-        <details class="server-config-panel">
-          <summary>SSH 连接</summary>
-          <section class="connection-form">
-            <label>主机 <input id="host" name="host" placeholder="例如 10.0.0.12" autocomplete="off" /></label>
-            <div class="field-grid">
-              <label>端口 <input id="port" name="port" value="22" inputmode="numeric" autocomplete="off" /></label>
-              <label>用户 <input id="username" name="username" placeholder="root" autocomplete="username" /></label>
-            </div>
-            <label>密码 <input id="password" name="password" type="password" autocomplete="current-password" /></label>
-            <label>Key 路径 <input id="keyPath" name="keyPath" placeholder="C:\\Users\\me\\.ssh\\id_rsa" autocomplete="off" /></label>
-            <label>ProxyJump <input id="proxyJump" name="proxyJump" placeholder="user@jump-host:22" autocomplete="off" /></label>
-            <div class="button-row">
-              <button class="primary" id="connect" type="button">连接</button>
-              <button id="disconnect" type="button">断开</button>
-            </div>
-          </section>
-        </details>
       </div>
 
     </div>
@@ -105,6 +89,26 @@ const terminalLayout = `
         </div>
       </div>
     </div>
+  </aside>
+
+  <aside class="server-drawer" id="serverDrawer" aria-label="添加服务器" aria-hidden="true">
+    <div class="server-drawer-header">
+      <div>
+        <div class="drawer-title">添加服务器</div>
+        <div class="drawer-subtitle">保存后可从服务器列表连接</div>
+      </div>
+      <button class="icon-button dark" id="closeServerDrawer" type="button" aria-label="关闭添加服务器面板">×</button>
+    </div>
+    <section class="connection-form server-drawer-form">
+      <label>服务器名称 <input id="serverName" name="serverName" placeholder="例如 生产网关" autocomplete="off" /></label>
+      <label>主机 <input id="serverHost" name="serverHost" placeholder="例如 10.0.0.12" autocomplete="off" /></label>
+      <label>用户 <input id="serverUsername" name="serverUsername" placeholder="root" autocomplete="username" /></label>
+      <label>密码 <input id="serverPassword" name="serverPassword" type="password" autocomplete="current-password" /></label>
+      <div class="button-row">
+        <button class="primary" id="connect" type="button">连接</button>
+        <button id="disconnect" type="button">断开</button>
+      </div>
+    </section>
   </aside>
 
   <main class="workspace main-workspace">

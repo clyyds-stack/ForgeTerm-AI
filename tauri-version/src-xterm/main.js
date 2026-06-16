@@ -131,12 +131,21 @@ function openAiPanel() {
   setAiPanelOpen(true);
 }
 
-function revealConnectionForm() {
-  const panel = document.querySelector(".server-config-panel");
-  if (panel) {
-    panel.open = true;
-    panel.scrollIntoView({ block: "nearest" });
-  }
+function setServerDrawerOpen(open) {
+  const drawer = document.querySelector("#serverDrawer");
+  if (!drawer) return;
+  drawer.classList.toggle("open", open);
+  drawer.setAttribute("aria-hidden", String(!open));
+}
+
+function openServerDrawer() {
+  setServerDrawerOpen(true);
+  document.querySelector("#serverName")?.focus();
+}
+
+function closeServerDrawer() {
+  setServerDrawerOpen(false);
+  focusTerminal();
 }
 
 function focusTerminal() {
@@ -266,12 +275,13 @@ function renderServerList(connections = []) {
           item.classList.toggle("is-selected", item === button);
         });
         setValue("host", connection.host);
-        setValue("port", String(connection.port));
-        setValue("username", connection.username);
-        setValue("password", "");
+        setValue("serverName", connection.name || connection.alias || connection.host || "");
+        setValue("serverHost", connection.host || "");
+        setValue("serverUsername", connection.username || "");
+        setValue("serverPassword", "");
         setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
-        revealConnectionForm();
-        document.querySelector("#password")?.focus();
+        openServerDrawer();
+        document.querySelector("#serverPassword")?.focus();
       });
       return button;
     })
@@ -348,7 +358,7 @@ await listenEvent("terminal-ended", (event) => {
 });
 
 
-document.querySelector(".connection-form")?.addEventListener("keydown", (event) => {
+document.querySelector(".server-drawer-form")?.addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   if (event.target.closest("textarea")) return;
   event.preventDefault();
@@ -357,17 +367,17 @@ document.querySelector(".connection-form")?.addEventListener("keydown", (event) 
 
 document.querySelector("#connect").addEventListener("click", async (event) => {
   const button = event.currentTarget;
-  const target = `${value("username")}@${value("host")}`;
+  const target = `${value("serverUsername")}@${value("serverHost")}`;
   setBusy(button, true);
   try {
     await runtime.connect(
       {
-        host: value("host"),
-        port: Number(value("port") || "22"),
-        username: value("username"),
-        password: value("password"),
-        keyPath: value("keyPath"),
-        proxyJump: value("proxyJump"),
+        host: value("serverHost"),
+        port: 22,
+        username: value("serverUsername"),
+        password: value("serverPassword"),
+        keyPath: "",
+        proxyJump: "",
         cols: term.cols,
         rows: term.rows
       },
@@ -445,17 +455,21 @@ document.querySelector("#toggleSidebar").addEventListener("click", (event) => {
   setTimeout(fitTerminal, 80);
 });
 
+document.querySelector("#openServerDrawer")?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  prepareNewServer();
+});
+
+document.querySelector("#closeServerDrawer")?.addEventListener("click", closeServerDrawer);
+
 function prepareNewServer() {
-  setValue("host", "");
-  setValue("port", "22");
-  setValue("username", "");
-  setValue("password", "");
-  setValue("keyPath", "");
-  setValue("proxyJump", "");
+  setValue("serverName", "");
+  setValue("serverHost", "");
+  setValue("serverUsername", "");
+  setValue("serverPassword", "");
   setSession("新建服务器", "填写 SSH 连接信息");
   setStatus("请填写主机、用户和凭据后连接。", "idle");
-  revealConnectionForm();
-  document.querySelector("#host").focus();
+  openServerDrawer();
 }
 
 function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {
