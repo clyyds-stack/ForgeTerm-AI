@@ -185,8 +185,8 @@ const terminalLayout = `
     </section>
 
     <section class="workspace-dock" aria-label="工作区面板">
-      <details class="dock-panel">
-        <summary data-action="open-sftp"><span>⌄</span><span>文件管理</span><span class="dock-spacer"></span><span class="dock-open-indicator" aria-hidden="true">↗</span></summary>
+      <details class="dock-panel" open>
+        <summary data-action="open-sftp"><span>文件</span><span>命令</span><span class="dock-spacer"></span><span class="dock-open-indicator" aria-hidden="true">▴</span></summary>
       </details>
       <section class="tool-panel" id="toolPanel" hidden>
         <div class="tool-panel-header">
@@ -205,20 +205,28 @@ const terminalLayout = `
           <button type="button" data-tool-command="ss -lntp">监听端口</button>
         </div>
         <div class="file-manager" id="sftpTool">
-          <div class="file-manager-header">
-            <div><div class="file-server-title" id="fileServerTitle">文件管理</div><div class="file-server-subtitle" id="fileServerSubtitle">当前 SSH 会话的远程文件目录</div></div>
-            <div class="file-transfer-actions" id="remoteFileActions" aria-label="文件传输操作"><button type="button" id="refreshRemoteFiles">刷新</button><button type="button" id="uploadSelectedFile">上传 →</button><button type="button" id="downloadSelectedFile">← 下载</button><button type="button" id="syncFilePanels">同步预览</button></div>
+          <div class="finalshell-file-tabs" role="tablist" aria-label="文件工具">
+            <button class="is-active" type="button" role="tab" aria-selected="true">文件</button>
+            <button type="button" role="tab" aria-selected="false">命令</button>
+            <span class="file-tab-spacer"></span>
+            <span id="fileServerTitle">文件管理</span>
+          </div>
+          <div class="finalshell-file-toolbar">
+            <label class="file-path-field toolbar-path"><span>远程路径</span><input id="remotePathInput" name="remotePath" value="/" autocomplete="off" /></label>
+            <div class="file-transfer-actions" id="remoteFileActions" aria-label="文件传输操作">
+              <button type="button" id="refreshRemoteFiles">刷新</button>
+              <button type="button" id="uploadSelectedFile">上传</button>
+              <button type="button" id="downloadSelectedFile">下载</button>
+              <button type="button" id="syncFilePanels">同步</button>
+            </div>
+            <span class="file-toolbar-status" id="fileServerSubtitle">当前 SSH 会话的远程文件目录</span>
           </div>
           <div class="finalshell-file-manager">
             <section class="local-upload-strip" aria-labelledby="localFilePaneTitle">
-              <div class="file-pane-toolbar"><div><div class="file-pane-title" id="localFilePaneTitle">本地上传</div><div class="file-pane-subtitle">Windows 文件入口</div></div><button type="button" id="refreshLocalFiles">刷新</button></div>
+              <div class="file-pane-toolbar"><div><div class="file-pane-title" id="localFilePaneTitle">本地</div><div class="file-pane-subtitle">Windows</div></div><button type="button" id="refreshLocalFiles">刷新</button></div>
               <nav class="local-places" id="localPlaces" aria-label="Windows 系统目录"></nav>
-              <label class="file-path-field compact"><span>本地路径</span><input id="localPathInput" name="localPath" value="Windows 主页" autocomplete="off" /></label>
-              <div class="local-upload-dropzone" id="remoteUploadDropzone">
-                <strong>选择本地文件后上传</strong>
-                <span>也可以把文件拖到这里，后续会接入真实拖拽上传。</span>
-              </div>
-              <div class="local-list-label">本地文件</div>
+              <label class="file-path-field compact"><span>路径</span><input id="localPathInput" name="localPath" value="Windows 主页" autocomplete="off" /></label>
+              <div class="local-upload-dropzone" id="remoteUploadDropzone">拖拽或选择文件上传</div>
               <div class="file-list local-compact-list" id="localFileList" aria-live="polite"><div class="empty-note">正在读取本地目录...</div></div>
             </section>
             <section class="remote-file-workspace" aria-labelledby="remoteFilePaneTitle">
@@ -230,11 +238,7 @@ const terminalLayout = `
                 <button type="button" data-remote-path="/tmp">/tmp</button>
               </div>
               <div class="remote-file-browser">
-                <div class="remote-path-bar">
-                  <div><div class="file-pane-title" id="remoteFilePaneTitle">远程文件</div><div class="file-pane-subtitle">SSH/SFTP 目录浏览</div></div>
-                  <label class="file-path-field inline"><span>路径</span><input id="remotePathInput" name="remotePath" value="/" autocomplete="off" /></label>
-                </div>
-                <div class="file-table-head remote-head"><span>名称</span><span>类型</span><span>大小</span></div>
+                <div class="file-table-head remote-head" id="remoteFilePaneTitle"><span>文件名</span><span>大小</span><span>类型</span><span>修改时间</span><span>权限</span><span>用户/组</span></div>
                 <div class="file-list remote-primary-list" id="remoteFileList" aria-live="polite"><div class="empty-note">连接服务器后显示远程目录</div></div>
               </div>
             </section>

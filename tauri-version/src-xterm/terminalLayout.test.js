@@ -84,6 +84,8 @@ test("terminal layout uses a FinalShell-style remote-first file manager", () => 
   const html = renderHtml();
 
   assert.equal(html.includes('id="fileServerTitle"'), true);
+  assert.equal(html.includes('class="finalshell-file-tabs"'), true);
+  assert.equal(html.includes('class="finalshell-file-toolbar"'), true);
   assert.equal(html.includes('class="finalshell-file-manager"'), true);
   assert.equal(html.includes('id="localFileList"'), true);
   assert.equal(html.includes('id="localPlaces"'), true);
@@ -100,6 +102,9 @@ test("terminal layout uses a FinalShell-style remote-first file manager", () => 
   assert.equal(html.includes('id="downloadSelectedFile"'), true);
   assert.equal(html.includes('id="syncFilePanels"'), true);
   assert.equal(html.includes('id="transferQueueList"'), true);
+  assert.equal(html.includes("<span>修改时间</span>"), true);
+  assert.equal(html.includes("<span>权限</span>"), true);
+  assert.equal(html.includes("<span>用户/组</span>"), true);
   assert.equal(html.includes('class="dual-file-manager"'), false);
 });
 

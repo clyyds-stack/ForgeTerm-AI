@@ -1644,6 +1644,331 @@ kbd,
   font-size: 11px;
 }
 
+/* FinalShell-like compact SFTP panel. Kept scoped to the dock so the terminal stays dark. */
+.workspace-dock {
+  max-height: min(33vh, 300px);
+  border-top-color: #9aa4b2;
+  background: #eef1f5;
+}
+
+.dock-panel {
+  border-bottom-color: #aeb7c2;
+}
+
+.dock-panel summary {
+  height: 28px;
+  gap: 0;
+  padding: 0 8px;
+  color: #1f2937;
+  background: #dfe3e8;
+}
+
+.dock-panel summary > span:not(.dock-spacer):not(.dock-open-indicator),
+.dock-open-indicator {
+  height: 24px;
+  border: 1px solid #b8c0ca;
+  border-bottom-color: #f5f7fa;
+  border-radius: 3px 3px 0 0;
+  padding: 0 14px;
+  color: #1f2937;
+  background: #f4f6f8;
+}
+
+.tool-panel {
+  border-top-color: #9aa4b2;
+  padding: 0;
+  background: #eef1f5;
+}
+
+.tool-panel-header {
+  display: none;
+}
+
+.file-manager {
+  margin: 0;
+  color: #111827;
+  background: #eef1f5;
+  font-family: "Microsoft YaHei UI", "Segoe UI", Arial, sans-serif;
+}
+
+.finalshell-file-tabs {
+  min-height: 27px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border-bottom: 1px solid #aeb7c2;
+  padding: 0 6px;
+  background: linear-gradient(#edf0f4, #d9dee5);
+}
+
+.finalshell-file-tabs button,
+.finalshell-file-tabs > span:not(.file-tab-spacer) {
+  min-height: 24px;
+  border: 1px solid #aeb7c2;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  padding: 0 14px;
+  color: #374151;
+  background: #d8dee6;
+  font-size: 12px;
+}
+
+.finalshell-file-tabs button.is-active {
+  color: #0f172a;
+  background: #f7f9fb;
+}
+
+.file-tab-spacer {
+  flex: 1;
+}
+
+.finalshell-file-toolbar {
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto minmax(150px, 220px);
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid #b8c0ca;
+  padding: 4px 8px;
+  background: #f7f9fb;
+}
+
+.file-transfer-actions {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.file-toolbar-status {
+  overflow: hidden;
+  color: #4b5563;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finalshell-file-toolbar button,
+.file-pane-toolbar button {
+  min-height: 24px;
+  border: 1px solid #aeb7c2;
+  border-radius: 3px;
+  padding: 0 9px;
+  color: #111827;
+  background: linear-gradient(#ffffff, #dfe5ec);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.finalshell-file-toolbar button:hover,
+.file-pane-toolbar button:hover {
+  border-color: #6b8fbf;
+  background: #e7f0ff;
+}
+
+.finalshell-file-manager {
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 0;
+  border: 0;
+  border-bottom: 1px solid #aeb7c2;
+  border-radius: 0;
+  padding: 0;
+  background: #ffffff;
+}
+
+.local-upload-strip,
+.remote-file-workspace {
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
+}
+
+.remote-file-workspace {
+  grid-template-columns: 150px minmax(0, 1fr);
+  border-left: 1px solid #b8c0ca;
+}
+
+.local-places,
+.remote-tree {
+  gap: 2px;
+  padding: 5px;
+  background: #f4f6f8;
+}
+
+.local-places {
+  border-bottom-color: #c7ced8;
+}
+
+.remote-tree {
+  border-right-color: #c7ced8;
+}
+
+.local-place,
+.remote-tree button {
+  min-height: 23px;
+  border-radius: 2px;
+  padding: 0 7px;
+  color: #1f2937;
+  font-size: 12px;
+}
+
+.local-place:hover,
+.local-place.is-selected,
+.remote-tree button:hover,
+.remote-tree button.is-selected {
+  color: #0f172a;
+  background: #dcecff;
+}
+
+.file-pane-toolbar {
+  min-height: 30px;
+  padding: 4px 6px;
+  border-bottom-color: #c7ced8;
+  background: #eef1f5;
+}
+
+.file-pane-title {
+  color: #0f172a;
+}
+
+.file-pane-subtitle,
+.file-path-field {
+  color: #4b5563;
+}
+
+.file-path-field {
+  padding: 6px 8px;
+  border-bottom-color: #c7ced8;
+}
+
+.file-path-field.toolbar-path {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.file-path-field input {
+  border-color: #aeb7c2;
+  border-radius: 2px;
+  padding: 3px 6px;
+  color: #111827;
+  background: #ffffff;
+}
+
+.file-table-head {
+  min-height: 25px;
+  grid-template-columns: minmax(0, 1fr) 86px 68px 132px 90px 92px;
+  border-bottom-color: #b8c0ca;
+  padding: 0 8px 0 32px;
+  color: #374151;
+  background: linear-gradient(#f9fafb, #e2e7ee);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.file-list {
+  height: 104px;
+  padding: 2px 0;
+}
+
+.remote-primary-list {
+  height: 154px;
+}
+
+.local-compact-list {
+  height: 72px;
+}
+
+.local-upload-dropzone {
+  margin: 5px 6px;
+  border: 1px dashed #98a6b8;
+  border-radius: 2px;
+  padding: 5px 6px;
+  color: #4b5563;
+  background: #f7f9fb;
+  font-size: 12px;
+}
+
+.file-list-row {
+  min-height: 25px;
+  grid-template-columns: 18px minmax(0, 1fr) 86px 68px;
+  padding: 0 8px;
+  color: #111827;
+  contain-intrinsic-size: 25px;
+}
+
+.remote-primary-list .file-list-row {
+  grid-template-columns: 18px minmax(0, 1fr) 86px 68px 132px 90px 92px;
+}
+
+.file-list-row:hover,
+.file-list-row.is-selected {
+  background: #dcecff;
+}
+
+.file-list-row.is-selected {
+  outline-color: #6b8fbf;
+}
+
+.file-list-row[data-kind="dir"] .file-list-name {
+  color: #0f172a;
+}
+
+.file-list-row[data-kind="link"] .file-list-icon,
+.file-list-row[data-kind="link"] .file-list-name {
+  color: #0369a1;
+}
+
+.file-list-icon {
+  color: #2563eb;
+}
+
+.file-list-meta,
+.file-list-size,
+.file-list-modified,
+.file-list-permission,
+.file-list-owner {
+  overflow: hidden;
+  color: #4b5563;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-list-meta {
+  text-align: right;
+}
+
+.transfer-queue {
+  border: 0;
+  border-radius: 0;
+  padding: 5px 8px;
+  background: #eef1f5;
+}
+
+.transfer-queue > div:first-child {
+  margin-bottom: 4px;
+  color: #4b5563;
+}
+
+.transfer-queue strong,
+.transfer-preview-row strong {
+  color: #111827;
+}
+
+.transfer-preview-row {
+  border-top-color: #c7ced8;
+  color: #4b5563;
+}
+
+.transfer-preview-row em {
+  color: #4b5563;
+}
+
+.file-list-limit-note {
+  border-color: #98a6b8;
+  border-radius: 2px;
+  color: #4b5563;
+  background: #f7f9fb;
+}
+
 @media (max-width: 980px) {
   .finalshell-file-manager {
     grid-template-columns: 1fr;

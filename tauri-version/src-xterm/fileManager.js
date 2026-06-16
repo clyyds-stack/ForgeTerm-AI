@@ -42,6 +42,26 @@ function fileEntryPath(side, basePath, entry) {
   return joinRemotePath(basePath, entry.name);
 }
 
+function formatModifiedTime(entry) {
+  const raw = entry.modifiedAt || entry.modified_at || "";
+  if (!raw || !/^\d+$/.test(String(raw))) return "-";
+  const date = new Date(Number(raw) * 1000);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function fileEntryKindLabel(entry) {
+  if (entry.kind === "dir") return "文件夹";
+  if (entry.kind === "link") return "链接";
+  return "文件";
+}
+
 function sortFileEntries(entries = []) {
   return [...entries].sort((left, right) => {
     const leftDir = left.kind === "dir";
@@ -127,15 +147,30 @@ export function createFileManager({
 
     const meta = document.createElement("span");
     meta.className = "file-list-meta";
-    meta.textContent = entry.kind === "dir" ? "目录" : formatFileSize(entry.size);
+    meta.textContent = side === "remote" ? formatFileSize(entry.size) : fileEntryKindLabel(entry);
 
     const size = document.createElement("span");
     size.className = "file-list-size";
-    size.textContent = entry.kind === "dir" && side === "local" && state.localPath === WINDOWS_HOME_PATH
-      ? entryTargetPath(entry, path)
-      : entry.kind === "dir" ? "-" : formatFileSize(entry.size);
+    size.textContent = side === "remote"
+      ? fileEntryKindLabel(entry)
+      : entry.kind === "dir" && state.localPath === WINDOWS_HOME_PATH
+        ? entryTargetPath(entry, path)
+        : entry.kind === "dir" ? "-" : formatFileSize(entry.size);
 
-    row.replaceChildren(icon, name, meta, size);
+    if (side === "remote") {
+      const modified = document.createElement("span");
+      modified.className = "file-list-modified";
+      modified.textContent = formatModifiedTime(entry);
+      const permission = document.createElement("span");
+      permission.className = "file-list-permission";
+      permission.textContent = entry.kind === "dir" ? "drwxr-xr-x" : "-rw-r--r--";
+      const owner = document.createElement("span");
+      owner.className = "file-list-owner";
+      owner.textContent = "root/root";
+      row.replaceChildren(icon, name, meta, size, modified, permission, owner);
+    } else {
+      row.replaceChildren(icon, name, meta, size);
+    }
     row.addEventListener("click", async () => {
       if (entry.kind === "dir") {
         if (side === "local") await loadLocalDirectory(entryTargetPath(entry, path));
