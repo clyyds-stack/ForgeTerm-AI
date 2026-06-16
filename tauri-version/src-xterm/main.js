@@ -65,8 +65,10 @@ let serverListState = {
   selectedKey: ""
 };
 const FILE_RENDER_LIMIT = 500;
+const WINDOWS_HOME_PATH = "windows://home";
 const fileManagerState = {
-  localPath: "windows://home",
+  localPath: WINDOWS_HOME_PATH,
+  localPlaces: [],
   remotePath: "/",
   selectedLocal: null,
   selectedRemote: null,
@@ -370,6 +372,15 @@ function fileEntryIcon(entry) {
   return "•";
 }
 
+function localPathDisplay(path) {
+  if (path === WINDOWS_HOME_PATH) return "Windows 主页";
+  return path;
+}
+
+function entryTargetPath(entry, fallbackPath) {
+  return entry.modifiedAt || entry.modified_at || fallbackPath;
+}
+
 function sortFileEntries(entries = []) {
   return [...entries].sort((left, right) => {
     const leftDir = left.kind === "dir";
@@ -398,10 +409,14 @@ function createFileListRow({ side, entry, path }) {
   meta.className = "file-list-meta";
   meta.textContent = entry.kind === "dir" ? "目录" : formatFileSize(entry.size);
 
-  row.replaceChildren(icon, name, meta);
+  const size = document.createElement("span");
+  size.className = "file-list-size";
+  size.textContent = entry.kind === "dir" ? "-" : formatFileSize(entry.size);
+
+  row.replaceChildren(icon, name, meta, size);
   row.addEventListener("click", async () => {
     if (entry.kind === "dir") {
-      if (side === "local") await loadLocalDirectory(entry.modifiedAt || entry.modified_at || path);
+      if (side === "local") await loadLocalDirectory(entryTargetPath(entry, path));
       if (side === "remote") await loadRemoteDirectory(path);
       return;
     }
@@ -433,9 +448,29 @@ function renderFilePanel(side) {
   list.replaceChildren(...rows);
 }
 
+function createLocalPlaceButton(entry, selectedPath) {
+  const targetPath = entryTargetPath(entry, "");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "local-place";
+  button.classList.toggle("is-selected", targetPath === selectedPath || (selectedPath === WINDOWS_HOME_PATH && entry.name === "主页"));
+  button.textContent = entry.name;
+  button.addEventListener("click", () => loadLocalDirectory(targetPath));
+  return button;
+}
+
+function renderLocalPlaces() {
+  const places = document.querySelector("#localPlaces");
+  if (!places) return;
+  const homeEntry = { name: "主页", kind: "dir", modifiedAt: WINDOWS_HOME_PATH };
+  const entries = [homeEntry, ...fileManagerState.localPlaces];
+  places.replaceChildren(...entries.map((entry) => createLocalPlaceButton(entry, fileManagerState.localPath)));
+}
+
 function renderFilePanels() {
-  setValue("localPathInput", fileManagerState.localPath);
+  setValue("localPathInput", localPathDisplay(fileManagerState.localPath));
   setValue("remotePathInput", fileManagerState.remotePath);
+  renderLocalPlaces();
   renderFilePanel("local");
   renderFilePanel("remote");
 }
@@ -466,7 +501,12 @@ async function loadLocalDirectory(path = ".") {
       request: { path }
     });
     fileManagerState.localPath = listing.path || path;
-    fileManagerState.localEntries = listing.entries || [];
+    if ((listing.path || path) === WINDOWS_HOME_PATH) {
+      fileManagerState.localPlaces = listing.entries || [];
+      fileManagerState.localEntries = [];
+    } else {
+      fileManagerState.localEntries = listing.entries || [];
+    }
     fileManagerState.selectedLocal = null;
     renderFilePanels();
   } catch (error) {
@@ -937,10 +977,10 @@ document.querySelector("#refreshRemoteFiles")?.addEventListener("click", () => {
   loadRemoteDirectory(value("remotePathInput") || fileManagerState.remotePath || "/");
 });
 document.querySelector("#refreshLocalFiles")?.addEventListener("click", () => {
-  loadLocalDirectory(value("localPathInput") || fileManagerState.localPath || ".");
+  loadLocalDirectory(fileManagerState.localPath || WINDOWS_HOME_PATH);
 });
 document.querySelector("#localPathInput")?.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") loadLocalDirectory(value("localPathInput") || ".");
+  if (event.key === "Enter") loadLocalDirectory(value("localPathInput") || fileManagerState.localPath || WINDOWS_HOME_PATH);
 });
 document.querySelector("#remotePathInput")?.addEventListener("keydown", (event) => {
   if (event.key === "Enter") loadRemoteDirectory(value("remotePathInput") || "/");

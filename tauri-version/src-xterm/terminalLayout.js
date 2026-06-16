@@ -215,13 +215,32 @@ const terminalLayout = `
         </div>
         <div class="file-manager" id="sftpTool">
           <div class="file-manager-header">
-            <div><div class="file-server-title" id="fileServerTitle">未连接服务器</div><div class="file-server-subtitle" id="fileServerSubtitle">左本地，右远程，适合上传、下载和同步</div></div>
-            <div class="file-transfer-actions" aria-label="文件传输操作"><button type="button" id="uploadSelectedFile">上传 →</button><button type="button" id="downloadSelectedFile">← 下载</button><button type="button" id="syncFilePanels">同步</button></div>
+            <div><div class="file-server-title" id="fileServerTitle">文件管理</div><div class="file-server-subtitle" id="fileServerSubtitle">本地 Windows 文件与远程服务器文件</div></div>
+            <div class="file-transfer-actions" aria-label="文件传输操作"><button type="button" id="uploadSelectedFile">上传 →</button><button type="button" id="downloadSelectedFile">← 下载</button><button type="button" id="syncFilePanels">同步预览</button></div>
           </div>
           <div class="dual-file-manager">
-            <section class="file-pane" aria-labelledby="localFilePaneTitle"><div class="file-pane-toolbar"><div><div class="file-pane-title" id="localFilePaneTitle">本地</div><div class="file-pane-subtitle">当前电脑</div></div><button type="button" id="refreshLocalFiles">刷新</button></div><label class="file-path-field"><span>路径</span><input id="localPathInput" name="localPath" value="windows://home" autocomplete="off" /></label><div class="file-list" id="localFileList" aria-live="polite"><div class="empty-note">正在读取本地目录...</div></div></section>
-            <section class="file-pane" aria-labelledby="remoteFilePaneTitle"><div class="file-pane-toolbar"><div><div class="file-pane-title" id="remoteFilePaneTitle">远程</div><div class="file-pane-subtitle">SSH 服务器</div></div><button type="button" id="refreshRemoteFiles">刷新</button></div><label class="file-path-field"><span>路径</span><input id="remotePathInput" name="remotePath" value="/" autocomplete="off" /></label><div class="file-list" id="remoteFileList" aria-live="polite"><div class="empty-note">连接服务器后显示远程目录</div></div></section>
+            <section class="file-pane local-pane" aria-labelledby="localFilePaneTitle">
+              <div class="file-pane-toolbar"><div><div class="file-pane-title" id="localFilePaneTitle">本地</div><div class="file-pane-subtitle">Windows</div></div><button type="button" id="refreshLocalFiles">刷新</button></div>
+              <div class="local-file-shell">
+                <nav class="local-places" id="localPlaces" aria-label="Windows 系统目录"></nav>
+                <div class="file-browser">
+                  <label class="file-path-field"><span>路径</span><input id="localPathInput" name="localPath" value="Windows 主页" autocomplete="off" /></label>
+                  <div class="file-table-head"><span>名称</span><span>类型</span><span>大小</span></div>
+                  <div class="file-list" id="localFileList" aria-live="polite"><div class="empty-note">正在读取本地目录...</div></div>
+                </div>
+              </div>
+            </section>
+            <section class="file-pane" aria-labelledby="remoteFilePaneTitle">
+              <div class="file-pane-toolbar"><div><div class="file-pane-title" id="remoteFilePaneTitle">远程</div><div class="file-pane-subtitle">SSH 服务器</div></div><button type="button" id="refreshRemoteFiles">刷新</button></div>
+              <label class="file-path-field"><span>路径</span><input id="remotePathInput" name="remotePath" value="/" autocomplete="off" /></label>
+              <div class="file-table-head"><span>名称</span><span>类型</span><span>大小</span></div>
+              <div class="file-list" id="remoteFileList" aria-live="polite"><div class="empty-note">连接服务器后显示远程目录</div></div>
+            </section>
           </div>
+          <section class="transfer-queue" aria-labelledby="transferQueueTitle">
+            <div><strong id="transferQueueTitle">传输队列</strong><span>上传、下载和同步任务会显示在这里</span></div>
+            <div id="transferQueueList" class="transfer-queue-list"><div class="empty-note">暂无传输任务</div></div>
+          </section>
         </div>
         <div class="tool-form tunnel-form" id="tunnelTool" hidden>
           <label>本地端口 <input id="tunnelLocalPort" placeholder="8080" /></label>

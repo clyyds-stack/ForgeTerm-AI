@@ -75,15 +75,17 @@ test("terminal layout uses a dual-pane file manager", () => {
   assert.equal(html.includes('id="fileServerTitle"'), true);
   assert.equal(html.includes('class="dual-file-manager"'), true);
   assert.equal(html.includes('id="localFileList"'), true);
+  assert.equal(html.includes('id="localPlaces"'), true);
   assert.equal(html.includes('id="remoteFileList"'), true);
   assert.equal(html.includes('id="localPathInput"'), true);
-  assert.equal(html.includes('value="windows://home"'), true);
+  assert.equal(html.includes('Windows 主页'), true);
   assert.equal(html.includes('id="remotePathInput"'), true);
   assert.equal(html.includes('id="refreshRemoteFiles"'), true);
   assert.equal(html.includes('id="refreshLocalFiles"'), true);
   assert.equal(html.includes('id="uploadSelectedFile"'), true);
   assert.equal(html.includes('id="downloadSelectedFile"'), true);
   assert.equal(html.includes('id="syncFilePanels"'), true);
+  assert.equal(html.includes('id="transferQueueList"'), true);
   assert.equal(html.includes('id="remoteFileTree"'), false);
 });
 
