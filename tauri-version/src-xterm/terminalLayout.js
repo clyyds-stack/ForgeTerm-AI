@@ -43,46 +43,55 @@ const terminalLayout = `
         <button class="server-add-button" type="button" data-action="add-server" aria-label="添加服务器" title="添加服务器">+</button>
       </div>
 
-      <div class="server-scroll">
-        <section class="server-group server-list-section" aria-labelledby="serverListTitle">
-          <div class="group-heading">
-            <span>⌄</span>
-            <span id="serverListTitle">服务器列表</span>
-            <span class="group-count" id="serverListCount">0</span>
-            <span class="group-spacer"></span>
-            <button class="group-add-button" id="openServerDrawer" type="button" aria-label="添加服务器" title="添加服务器">+</button>
-          </div>
+      <section class="server-group server-list-section" aria-labelledby="serverListTitle">
+        <div class="group-heading server-list-toolbar">
+          <span>⌄</span>
+          <span id="serverListTitle">服务器列表</span>
+          <span class="group-count" id="serverListCount">0</span>
+          <span class="group-spacer"></span>
+          <button class="group-add-button" id="openServerDrawer" type="button" aria-label="添加服务器" title="添加服务器">+</button>
+        </div>
+        <label class="server-search-label" for="serverSearch">
+          <span>搜索服务器</span>
+          <input id="serverSearch" type="search" placeholder="名称 / 主机 / 用户" autocomplete="off" />
+        </label>
+        <div class="server-scroll">
           <div class="server-list server-items" id="serverList" aria-live="polite">
             <div class="empty-note">暂无服务器</div>
           </div>
-        </section>
-        <section class="server-status-panel" aria-labelledby="serverStatusTitle">
-          <div class="group-heading">
-            <span>◉</span>
-            <span id="serverStatusTitle">服务器状态</span>
-            <span class="group-spacer"></span>
-            <button class="group-add-button" type="button" data-action="refresh-status" aria-label="刷新服务器状态" title="刷新服务器状态">⟳</button>
+        </div>
+      </section>
+
+      <section class="server-status-panel" aria-labelledby="serverStatusTitle">
+        <div class="group-heading">
+          <span>◉</span>
+          <span id="serverStatusTitle">当前服务器</span>
+          <span class="group-spacer"></span>
+          <button class="group-add-button" type="button" data-action="refresh-status" aria-label="刷新服务器状态" title="刷新服务器状态">⟳</button>
+        </div>
+        <div class="current-server-summary">
+          <div class="current-server-name" id="currentServerName">未连接</div>
+          <div class="current-server-target" id="currentServerTarget">连接后显示实时状态</div>
+        </div>
+        <div class="server-metrics" id="serverMetrics">
+          <div class="metric-row">
+            <div class="metric-top"><span>CPU</span><strong id="metricCpu">--%</strong></div>
+            <div class="metric-bar"><span id="metricCpuBar"></span></div>
           </div>
-          <div class="server-metrics" id="serverMetrics">
-            <div class="metric-row">
-              <div class="metric-top"><span>CPU</span><strong id="metricCpu">--%</strong></div>
-              <div class="metric-bar"><span id="metricCpuBar"></span></div>
-            </div>
-            <div class="metric-row">
-              <div class="metric-top"><span>内存</span><strong id="metricMemory">--</strong></div>
-              <div class="metric-bar"><span id="metricMemoryBar"></span></div>
-            </div>
-            <div class="metric-row">
-              <div class="metric-top"><span>磁盘</span><strong id="metricDisk">--</strong></div>
-              <div class="metric-bar"><span id="metricDiskBar"></span></div>
-            </div>
-            <div class="metric-network">
-              <div><span>上行</span><strong id="metricTx">-- KB/s</strong></div>
-              <div><span>下行</span><strong id="metricRx">-- KB/s</strong></div>
-            </div>
+          <div class="metric-row">
+            <div class="metric-top"><span>内存</span><strong id="metricMemory">--</strong></div>
+            <div class="metric-bar"><span id="metricMemoryBar"></span></div>
           </div>
-        </section>
-      </div>
+          <div class="metric-row">
+            <div class="metric-top"><span>磁盘</span><strong id="metricDisk">--</strong></div>
+            <div class="metric-bar"><span id="metricDiskBar"></span></div>
+          </div>
+          <div class="metric-network">
+            <div><span>上行</span><strong id="metricTx">-- KB/s</strong></div>
+            <div><span>下行</span><strong id="metricRx">-- KB/s</strong></div>
+          </div>
+        </div>
+      </section>
 
     </div>
 

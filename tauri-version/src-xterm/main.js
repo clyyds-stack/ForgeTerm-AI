@@ -59,6 +59,11 @@ fit.fit();
 
 let aiContextState = {};
 let runtime = null;
+let serverListState = {
+  connections: [],
+  query: "",
+  selectedKey: ""
+};
 
 function value(id) {
   return document.querySelector(`#${id}`)?.value.trim() || "";
@@ -90,6 +95,11 @@ function setStatus(text, state = connectionState()) {
 function setSession(title, subtitle) {
   document.querySelector("#sessionTitle").textContent = title;
   document.querySelector("#sessionSubtitle").textContent = subtitle;
+}
+
+function setCurrentServerSummary(title = "未连接", target = "连接后显示实时状态") {
+  setText("#currentServerName", title);
+  setText("#currentServerTarget", target);
 }
 
 function setAiConfigExpanded(expanded) {
@@ -505,20 +515,43 @@ async function deleteServer(connection, index) {
   focusTerminal();
 }
 
+function serverProfileKey(connection = {}, index = 0) {
+  return [connection.host || "", connection.port || 22, connection.username || "", index].join("|");
+}
+
+function serverProfileMatches(connection = {}, query = "") {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+  return [connection.name, connection.alias, connection.host, connection.username]
+    .filter(Boolean)
+    .some((part) => String(part).toLowerCase().includes(normalized));
+}
+
 function renderServerList(connections = []) {
+  serverListState.connections = connections;
+  const filteredConnections = connections
+    .map((connection, index) => ({ connection, index }))
+    .filter(({ connection }) => serverProfileMatches(connection, serverListState.query));
+
   setText("#serverSavedCount", `${connections.length} 已保存`);
-  setText("#serverListCount", String(connections.length));
+  setText("#serverListCount", serverListState.query ? `${filteredConnections.length}/${connections.length}` : String(connections.length));
   const list = document.querySelector("#serverList");
   if (!list) return;
   if (!connections.length) {
     list.innerHTML = '<div class="empty-note">暂无服务器</div>';
     return;
   }
+  if (!filteredConnections.length) {
+    list.innerHTML = '<div class="empty-note">没有匹配的服务器</div>';
+    return;
+  }
 
   list.replaceChildren(
-    ...connections.map((connection, index) => {
+    ...filteredConnections.map(({ connection, index }) => {
+      const profileKey = serverProfileKey(connection, index);
       const button = document.createElement("div");
       button.className = "server-list-item";
+      button.classList.toggle("is-selected", serverListState.selectedKey === profileKey);
       button.setAttribute("role", "button");
       button.setAttribute("tabindex", "0");
 
@@ -562,6 +595,7 @@ function renderServerList(connections = []) {
       copy.replaceChildren(name, target);
       button.replaceChildren(icon, copy, signal, deleteButton);
       button.addEventListener("click", () => {
+        serverListState.selectedKey = profileKey;
         document.querySelectorAll(".server-list-item").forEach((item) => {
           item.classList.toggle("is-selected", item === button);
         });
@@ -570,6 +604,7 @@ function renderServerList(connections = []) {
         setValue("serverHost", connection.host || "");
         setValue("serverUsername", connection.username || "");
         setValue("serverPassword", "");
+        setCurrentServerSummary(connection.name || connection.alias || connection.host || "未命名服务器", `${connection.username || "user"}@${connection.host || "host"}`);
         setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
         openServerDrawer();
         document.querySelector("#serverPassword")?.focus();
@@ -629,8 +664,10 @@ runtime = createTerminalWorkspaceRuntime({
   onConnectionChange: (isConnected) => {
     setConnectionControls(isConnected);
     if (isConnected) {
+      setCurrentServerSummary("已连接", runtime.currentTarget());
       refreshServerMetrics();
     } else {
+      setCurrentServerSummary();
       updateServerMetrics(null);
     }
   },
@@ -757,6 +794,11 @@ document.querySelector("#openServerDrawer")?.addEventListener("click", (event) =
 });
 
 document.querySelector("#closeServerDrawer")?.addEventListener("click", closeServerDrawer);
+
+document.querySelector("#serverSearch")?.addEventListener("input", (event) => {
+  serverListState.query = event.currentTarget.value;
+  renderServerList(serverListState.connections);
+});
 
 function prepareNewServer() {
   setValue("serverName", "");

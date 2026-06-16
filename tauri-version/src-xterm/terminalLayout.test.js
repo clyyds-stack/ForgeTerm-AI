@@ -81,6 +81,9 @@ test("terminal layout includes sidebar server metrics", () => {
   const html = renderHtml();
 
   assert.equal(html.includes('id="serverMetrics"'), true);
+  assert.equal(html.includes('id="currentServerName"'), true);
+  assert.equal(html.includes('id="currentServerTarget"'), true);
+  assert.equal(html.includes('id="serverSearch"'), true);
   assert.equal(html.includes('id="metricCpuBar"'), true);
   assert.equal(html.includes('id="metricMemoryBar"'), true);
   assert.equal(html.includes('id="metricDiskBar"'), true);
