@@ -697,9 +697,7 @@ function renderServerList(connections = []) {
         setValue("serverUsername", connection.username || "");
         setValue("serverPassword", connection.password || "");
         setCurrentServerSummary(connection.name || connection.alias || connection.host || "未命名服务器", `${connection.username || "user"}@${connection.host || "host"}`);
-        setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
-        openServerDrawer();
-        document.querySelector("#serverPassword")?.focus();
+        setStatus("已选中服务器，可点击连接图标连接。", connectionState());
       });
       button.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
