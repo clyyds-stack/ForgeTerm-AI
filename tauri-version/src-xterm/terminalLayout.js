@@ -181,6 +181,57 @@ const terminalLayout = `
       <details class="dock-panel">
         <summary><span>⌃</span><span>SFTP</span><span class="dock-spacer"></span><button type="button" data-action="open-sftp">↗</button></summary>
       </details>
+      <section class="tool-panel" id="toolPanel" hidden>
+        <div class="tool-panel-header">
+          <div>
+            <div class="context-label" id="toolPanelTitle">工具</div>
+            <div class="tool-panel-subtitle" id="toolPanelSubtitle">生成一条可执行命令</div>
+          </div>
+          <button class="icon-button dark" id="closeToolPanel" type="button" aria-label="关闭工具面板">×</button>
+        </div>
+        <div class="tool-grid" id="quickCommandTool" hidden>
+          <button type="button" data-tool-command="uptime">负载</button>
+          <button type="button" data-tool-command="free -h">内存</button>
+          <button type="button" data-tool-command="df -h">磁盘</button>
+          <button type="button" data-tool-command="systemctl --failed --no-pager">失败服务</button>
+          <button type="button" data-tool-command="journalctl -xe --no-pager | tail -80">最近错误</button>
+          <button type="button" data-tool-command="ss -lntp">监听端口</button>
+        </div>
+        <div class="tool-grid" id="snippetTool" hidden>
+          <button type="button" data-tool-command="systemctl status nginx --no-pager">查看 nginx</button>
+          <button type="button" data-tool-command="tail -n 120 /var/log/nginx/error.log">nginx 错误日志</button>
+          <button type="button" data-tool-command="docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'">Docker 列表</button>
+          <button type="button" data-tool-command="du -xh /var/log 2>/dev/null | sort -h | tail -20">日志占用</button>
+        </div>
+        <div class="tool-form" id="sftpTool" hidden>
+          <label>本地路径 <input id="fileLocalPath" placeholder="C:\\Users\\me\\file.txt" /></label>
+          <label>远程路径 <input id="fileRemotePath" placeholder="/tmp/file.txt" /></label>
+          <label>方向
+            <select id="fileTransferDirection">
+              <option value="upload">上传到服务器</option>
+              <option value="download">下载到本地</option>
+            </select>
+          </label>
+          <button type="button" id="buildFileCommand">生成 scp 命令</button>
+        </div>
+        <div class="tool-form tunnel-form" id="tunnelTool" hidden>
+          <label>本地端口 <input id="tunnelLocalPort" placeholder="8080" /></label>
+          <label>目标主机 <input id="tunnelRemoteHost" placeholder="127.0.0.1" /></label>
+          <label>目标端口 <input id="tunnelRemotePort" placeholder="80" /></label>
+          <label>模式
+            <select id="tunnelMode">
+              <option value="local">本地转发 -L</option>
+              <option value="remote">远程转发 -R</option>
+            </select>
+          </label>
+          <button type="button" id="buildTunnelCommand">生成隧道命令</button>
+        </div>
+        <label class="tool-command-field">命令 <input id="toolCommandInput" autocomplete="off" /></label>
+        <div class="tool-actions">
+          <button type="button" id="insertToolCommand">填入</button>
+          <button class="primary" type="button" id="executeToolCommand">执行</button>
+        </div>
+      </section>
     </section>
 
     <footer class="statusbar">

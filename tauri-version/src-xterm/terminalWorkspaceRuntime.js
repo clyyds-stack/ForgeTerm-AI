@@ -160,6 +160,40 @@ export function createTerminalWorkspaceRuntime({
     await sendTerminalData(`${input}\r`);
   }
 
+  async function runCommand(command) {
+    const input = command.trim();
+    if (!input) {
+      onStatus("命令不能为空。", "warning");
+      focusTerminal();
+      return false;
+    }
+    if (!connected) {
+      onStatus("请先连接 SSH 会话，再执行工具命令。", "warning");
+      focusTerminal();
+      return false;
+    }
+    currentLine = "";
+    writeTerminal(`${input}\r\n`);
+    await sendTerminalData(`${input}\r`);
+    onStatus("已发送工具命令", connectionState());
+    focusTerminal();
+    return true;
+  }
+
+  function draftCommand(command) {
+    const input = command.trim();
+    if (!input) {
+      onStatus("命令不能为空。", "warning");
+      focusTerminal();
+      return false;
+    }
+    currentLine = input;
+    writeTerminal(input);
+    onStatus("命令已填入终端。", connectionState());
+    focusTerminal();
+    return true;
+  }
+
   async function handleTerminalInput(data) {
     if (data === "\u0003") {
       currentLine = "";
@@ -309,6 +343,8 @@ export function createTerminalWorkspaceRuntime({
     refreshLocalOperationsMemory,
     resize,
     analyzeOutput,
+    runCommand,
+    draftCommand,
     setAiConfigured(value) {
       aiConfigured = Boolean(value);
     },

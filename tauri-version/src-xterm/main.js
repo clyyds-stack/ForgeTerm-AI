@@ -62,7 +62,7 @@ let aiContextState = {};
 let runtime = null;
 
 function value(id) {
-  return document.querySelector(`#${id}`).value.trim();
+  return document.querySelector(`#${id}`)?.value.trim() || "";
 }
 
 function setValue(id, nextValue) {
@@ -146,6 +146,91 @@ function openServerDrawer() {
 function closeServerDrawer() {
   setServerDrawerOpen(false);
   focusTerminal();
+}
+
+function currentServerTarget() {
+  const [targetUser, targetHost] = runtime?.currentTarget()?.split("@") || [];
+  const host = value("serverHost") || targetHost || "";
+  const username = value("serverUsername") || targetUser || "root";
+  return { host, username };
+}
+
+function setToolCommand(command) {
+  document.querySelector("#toolCommandInput").value = command;
+}
+
+function setToolPanelOpen(open) {
+  const panel = document.querySelector("#toolPanel");
+  if (!panel) return;
+  panel.hidden = !open;
+  setTimeout(fitTerminal, 80);
+}
+
+function showToolPanel(kind) {
+  const tools = {
+    quick: {
+      title: "快速命令",
+      subtitle: "选择常用诊断命令，填入或直接执行",
+      panel: "#quickCommandTool",
+      command: "uptime"
+    },
+    sftp: {
+      title: "文件传输",
+      subtitle: "根据当前服务器生成 scp 命令",
+      panel: "#sftpTool",
+      command: ""
+    },
+    tunnel: {
+      title: "隧道",
+      subtitle: "生成 SSH 端口转发命令",
+      panel: "#tunnelTool",
+      command: ""
+    },
+    snippets: {
+      title: "命令片段",
+      subtitle: "选择常用运维片段，填入或执行",
+      panel: "#snippetTool",
+      command: "systemctl status nginx --no-pager"
+    }
+  };
+  const config = tools[kind];
+  if (!config) return;
+  document.querySelector("#toolPanelTitle").textContent = config.title;
+  document.querySelector("#toolPanelSubtitle").textContent = config.subtitle;
+  document.querySelectorAll("#quickCommandTool, #sftpTool, #tunnelTool, #snippetTool").forEach((panel) => {
+    panel.hidden = `#${panel.id}` !== config.panel;
+  });
+  setToolCommand(config.command);
+  setToolPanelOpen(true);
+  setStatus(`${config.title} 已打开`, connectionState());
+}
+
+function quoteShellValue(value) {
+  const text = value.trim();
+  if (!text) return "";
+  if (/^[A-Za-z0-9_./:@-]+$/.test(text)) return text;
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+function buildFileTransferCommand() {
+  const { host, username } = currentServerTarget();
+  const localPath = quoteShellValue(value("fileLocalPath"));
+  const remotePath = quoteShellValue(value("fileRemotePath"));
+  const remote = `${username}@${host || "host"}:${remotePath || "/tmp/file"}`;
+  const command =
+    value("fileTransferDirection") === "download"
+      ? `scp ${remote} ${localPath || "."}`
+      : `scp ${localPath || "./file"} ${remote}`;
+  setToolCommand(command);
+}
+
+function buildTunnelCommand() {
+  const { host, username } = currentServerTarget();
+  const localPort = value("tunnelLocalPort") || "8080";
+  const remoteHost = value("tunnelRemoteHost") || "127.0.0.1";
+  const remotePort = value("tunnelRemotePort") || "80";
+  const flag = value("tunnelMode") === "remote" ? "-R" : "-L";
+  setToolCommand(`ssh -N ${flag} ${localPort}:${remoteHost}:${remotePort} ${username}@${host || "host"}`);
 }
 
 function focusTerminal() {
@@ -534,6 +619,64 @@ function prepareNewServer() {
   setStatus("请填写主机、用户和凭据后连接。", "idle");
   openServerDrawer();
 }
+
+document.querySelector("#closeToolPanel")?.addEventListener("click", () => {
+  setToolPanelOpen(false);
+  focusTerminal();
+});
+
+document.querySelectorAll("[data-tool-command]").forEach((button) => {
+  button.addEventListener("click", (event) => {
+    setToolCommand(event.currentTarget.dataset.toolCommand || "");
+    document.querySelector("#toolCommandInput")?.focus();
+  });
+});
+
+document.querySelector("#buildFileCommand")?.addEventListener("click", buildFileTransferCommand);
+document.querySelector("#buildTunnelCommand")?.addEventListener("click", buildTunnelCommand);
+
+document.querySelector("#insertToolCommand")?.addEventListener("click", () => {
+  const command = value("toolCommandInput");
+  if (runtime.draftCommand(command)) setToolPanelOpen(false);
+});
+
+document.querySelector("#executeToolCommand")?.addEventListener("click", async () => {
+  const command = value("toolCommandInput");
+  if (await runtime.runCommand(command)) setToolPanelOpen(false);
+});
+
+window.addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+  event.preventDefault();
+  showToolPanel("quick");
+});
+
+document.querySelectorAll('[data-action="quick-command"], [data-action="open-sftp"], [data-action="open-tunnels"], [data-action="open-snippets"]').forEach((button) => {
+  button.addEventListener(
+    "click",
+    (event) => {
+      const action = event.currentTarget.dataset.action;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (action === "quick-command") {
+        showToolPanel("quick");
+        return;
+      }
+      if (action === "open-sftp") {
+        showToolPanel("sftp");
+        buildFileTransferCommand();
+        return;
+      }
+      if (action === "open-tunnels") {
+        showToolPanel("tunnel");
+        buildTunnelCommand();
+        return;
+      }
+      showToolPanel("snippets");
+    },
+    true
+  );
+});
 
 function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {
   openAiPanel();

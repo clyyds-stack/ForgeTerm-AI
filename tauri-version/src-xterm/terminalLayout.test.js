@@ -55,3 +55,14 @@ test("terminal layout includes server delete confirmation dialog", () => {
   assert.equal(html.includes('id="deleteServerCancel"'), true);
   assert.equal(html.includes('id="deleteServerConfirm"'), true);
 });
+
+test("terminal layout includes actionable operation tools", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('id="toolPanel"'), true);
+  assert.equal(html.includes('id="quickCommandTool"'), true);
+  assert.equal(html.includes('id="sftpTool"'), true);
+  assert.equal(html.includes('id="tunnelTool"'), true);
+  assert.equal(html.includes('id="snippetTool"'), true);
+  assert.equal(html.includes('id="executeToolCommand"'), true);
+});

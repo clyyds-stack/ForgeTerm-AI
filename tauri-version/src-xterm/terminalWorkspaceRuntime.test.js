@@ -247,3 +247,27 @@ test("connection changes are reported to the UI adapter", async () => {
 
   assert.deepEqual(connectionChanges, [false, true, false]);
 });
+
+test("tool command warns instead of sending when disconnected", async () => {
+  const { runtime, calls, statuses } = createHarness();
+
+  const sent = await runtime.runCommand("uptime");
+
+  assert.equal(sent, false);
+  assert.equal(calls.some(([name]) => name === "write"), false);
+  assert.equal(statuses.at(-1).state, "warning");
+});
+
+test("tool command can be sent through an active SSH session", async () => {
+  const { runtime, calls, written } = createHarness();
+  await runtime.connect(
+    { host: "10.0.0.12", port: 22, username: "root", cols: 80, rows: 24 },
+    "root@10.0.0.12"
+  );
+
+  const sent = await runtime.runCommand("df -h");
+
+  assert.equal(sent, true);
+  assert.deepEqual(written.at(-1), "df -h\r\n");
+  assert.deepEqual(calls.filter(([name]) => name === "write").at(-1), ["write", "df -h\r"]);
+});

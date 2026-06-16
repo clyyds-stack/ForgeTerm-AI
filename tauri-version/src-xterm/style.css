@@ -1061,6 +1061,84 @@ kbd,
   color: var(--tokyo-blue);
 }
 
+.tool-panel {
+  border-top: 1px solid var(--tokyo-bg-hl);
+  padding: 12px 14px;
+  background: var(--tokyo-bg-dark);
+}
+
+.tool-panel[hidden] {
+  display: none;
+}
+
+.tool-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.tool-panel-subtitle {
+  margin-top: 4px;
+  color: var(--tokyo-comment);
+  font-size: 11px;
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tool-grid[hidden],
+.tool-form[hidden] {
+  display: none;
+}
+
+.tool-grid button,
+.tool-form button,
+.tool-actions button {
+  min-height: 32px;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-radius: 6px;
+  padding: 0 10px;
+  color: var(--tokyo-fg);
+  background: var(--tokyo-bg);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.tool-grid button:hover,
+.tool-form button:hover,
+.tool-actions button:hover {
+  border-color: var(--tokyo-selection);
+  background: var(--tokyo-bg-hl);
+}
+
+.tool-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+.tool-form.tunnel-form {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+}
+
+.tool-command-field {
+  margin-bottom: 10px;
+}
+
+.tool-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .statusbar {
   display: flex;
   align-items: center;
