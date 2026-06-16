@@ -58,6 +58,10 @@ async function previewInvokeCommand(command, args = {}) {
   }
 
   if (command === "server_profile_delete") {
+    const request = args.request || {};
+    if (!request.host && !Number.isInteger(request.index)) {
+      throw new Error("Missing server identifier");
+    }
     return {
       recentConnections: [],
       aiSuggestionHistory: []

@@ -63,6 +63,7 @@ struct DeleteServerProfileRequest {
     host: String,
     port: u16,
     username: String,
+    index: Option<usize>,
 }
 
 #[tauri::command]
@@ -217,16 +218,16 @@ fn server_profile_delete(
 ) -> Result<LocalOperationsMemory, String> {
     let host = request.host.trim();
     let username = request.username.trim();
-    if host.is_empty() {
-        return Err("主机不能为空".to_string());
-    }
-    if username.is_empty() {
-        return Err("用户不能为空".to_string());
-    }
-
     let mut memory = load_local_operations_memory().unwrap_or_default();
     let port = if request.port == 0 { 22 } else { request.port };
-    if !memory.remove_recent_connection(host, port, username) {
+    let removed_by_target = !host.is_empty()
+        && !username.is_empty()
+        && memory.remove_recent_connection(host, port, username);
+    let removed = removed_by_target
+        || request
+            .index
+            .is_some_and(|index| memory.remove_recent_connection_at(index));
+    if !removed {
         return Err("未找到要删除的服务器".to_string());
     }
     save_local_operations_memory(&memory)?;

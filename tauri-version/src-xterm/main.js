@@ -259,7 +259,7 @@ function showDeleteServerDialog(connection) {
   });
 }
 
-async function deleteServer(connection) {
+async function deleteServer(connection, index) {
   const confirmed = await showDeleteServerDialog(connection);
   if (!confirmed) {
     focusTerminal();
@@ -270,7 +270,8 @@ async function deleteServer(connection) {
     request: {
       host: connection.host || "",
       port: connection.port || 22,
-      username: connection.username || ""
+      username: connection.username || "",
+      index
     }
   });
   renderServerList(memory.recentConnections || []);
@@ -289,10 +290,11 @@ function renderServerList(connections = []) {
   }
 
   list.replaceChildren(
-    ...connections.map((connection) => {
-      const button = document.createElement("button");
-      button.type = "button";
+    ...connections.map((connection, index) => {
+      const button = document.createElement("div");
       button.className = "server-list-item";
+      button.setAttribute("role", "button");
+      button.setAttribute("tabindex", "0");
 
       const icon = document.createElement("span");
       icon.className = "server-list-icon";
@@ -325,7 +327,7 @@ function renderServerList(connections = []) {
         event.preventDefault();
         event.stopPropagation();
         try {
-          await deleteServer(connection);
+          await deleteServer(connection, index);
         } catch (error) {
           setStatus(`删除服务器失败：${error}`, "error");
         }
@@ -345,6 +347,11 @@ function renderServerList(connections = []) {
         setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
         openServerDrawer();
         document.querySelector("#serverPassword")?.focus();
+      });
+      button.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        button.click();
       });
       return button;
     })

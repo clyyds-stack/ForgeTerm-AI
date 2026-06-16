@@ -308,6 +308,14 @@ impl LocalOperationsMemory {
         self.recent_connections.len() != before
     }
 
+    pub fn remove_recent_connection_at(&mut self, index: usize) -> bool {
+        if index >= self.recent_connections.len() {
+            return false;
+        }
+        self.recent_connections.remove(index);
+        true
+    }
+
     pub fn record_ai_suggestion(&mut self, input: AiSuggestionHistoryInput) {
         self.ai_suggestion_history.insert(
             0,
@@ -1419,6 +1427,25 @@ mod tests {
         assert_eq!(memory.recent_connections.len(), 1);
         assert_eq!(memory.recent_connections[0].host, "10.0.0.13");
         assert!(!memory.remove_recent_connection("10.0.0.12", 22, "root"));
+    }
+
+    #[test]
+    fn local_operations_memory_removes_recent_connection_by_index() {
+        let mut memory = LocalOperationsMemory::default();
+        memory.record_recent_connection(RecentConnectionInput {
+            name: String::new(),
+            host: String::new(),
+            port: 22,
+            username: String::new(),
+            password: String::new(),
+            key_path: String::new(),
+            proxy_jump: String::new(),
+            connected_at: "2026-06-16T02:00:00Z".to_string(),
+        });
+
+        assert!(memory.remove_recent_connection_at(0));
+        assert!(memory.recent_connections.is_empty());
+        assert!(!memory.remove_recent_connection_at(0));
     }
 
     #[test]
