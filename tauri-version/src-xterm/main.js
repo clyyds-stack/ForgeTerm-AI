@@ -1,0 +1,577 @@
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { createAiClient } from "./aiClient.js";
+import { createTerminalAdapter } from "./terminalAdapter.js";
+import { renderTerminalLayout } from "./terminalLayout.js";
+import { createTerminalSession } from "./terminalSession.js";
+import { createAiConfigurationSummary } from "./aiConfigurationView.js";
+import { createAiContextPanelState } from "./aiContextPanelView.js";
+import { createAiThinkingView } from "./aiThinkingView.js";
+import { createCommandDialogView } from "./commandDialogView.js";
+import { createTerminalWorkspaceRuntime } from "./terminalWorkspaceRuntime.js";
+import "@xterm/xterm/css/xterm.css";
+import "./style.css";
+
+let currentWindow = null;
+async function getAppWindow() {
+  if (currentWindow) return currentWindow;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  currentWindow = getCurrentWindow();
+  return currentWindow;
+}
+
+const { invokeCommand, listenEvent } = createTerminalAdapter(window);
+const aiClient = createAiClient(invokeCommand);
+const terminalSession = createTerminalSession(invokeCommand);
+
+const app = document.querySelector("#app");
+renderTerminalLayout(app);
+
+const terminalElement = document.querySelector("#terminal");
+const term = new Terminal({
+  cursorBlink: true,
+  convertEol: true,
+  fontFamily: "Cascadia Mono, Consolas, 'Microsoft YaHei UI', monospace",
+  fontSize: 15,
+  lineHeight: 1.18,
+  theme: {
+    background: "#000000",
+    foreground: "#d7f9df",
+    cursor: "#22ff88",
+    selectionBackground: "#155e3b",
+    black: "#000000",
+    red: "#ff5c57",
+    green: "#5af78e",
+    yellow: "#f3f99d",
+    blue: "#57c7ff",
+    magenta: "#ff6ac1",
+    cyan: "#9aedfe",
+    white: "#f1f5f9",
+    brightBlack: "#686868",
+    brightGreen: "#9cffb5"
+  },
+  allowProposedApi: true,
+  scrollback: 10000
+});
+const fit = new FitAddon();
+term.loadAddon(fit);
+term.open(terminalElement);
+fit.fit();
+
+let aiContextState = {};
+let runtime = null;
+
+function value(id) {
+  return document.querySelector(`#${id}`).value.trim();
+}
+
+function setValue(id, nextValue) {
+  document.querySelector(`#${id}`).value = nextValue;
+}
+
+function setText(selector, nextValue) {
+  const element = document.querySelector(selector);
+  if (element) element.textContent = nextValue;
+}
+
+function connectionState() {
+  return runtime?.currentConnectionState() || "idle";
+}
+
+function setStatus(text, state = connectionState()) {
+  document.querySelector("#status").textContent = text;
+  document.querySelector("#statusDot").dataset.state = state;
+}
+
+function setSession(title, subtitle) {
+  document.querySelector("#sessionTitle").textContent = title;
+  document.querySelector("#sessionSubtitle").textContent = subtitle;
+}
+
+function setAiConfigExpanded(expanded) {
+  document.querySelector("#aiConfigDetails").hidden = !expanded;
+  document.querySelector("#toggleAiConfig").setAttribute("aria-expanded", String(expanded));
+}
+
+function updateAiConfigurationSummary(settings) {
+  const summary = createAiConfigurationSummary(settings);
+  const apiStatus = document.querySelector("#apiStatus");
+  apiStatus.textContent = summary.label;
+  apiStatus.classList.toggle("enabled", summary.state === "enabled");
+  document.querySelector("#aiConfigModel").textContent = `模型：${summary.model}`;
+}
+
+function setBusy(button, busy) {
+  button.disabled = busy;
+  button.setAttribute("aria-busy", String(busy));
+}
+
+function setConnectionControls(isConnected) {
+  const connectButton = document.querySelector("#connect");
+  const disconnectButton = document.querySelector("#disconnect");
+  if (connectButton) connectButton.disabled = isConnected;
+  if (disconnectButton) disconnectButton.disabled = !isConnected;
+}
+
+function focusAiKeyInput() {
+  document.querySelector("#apiKey")?.focus();
+}
+
+function submitConnectionForm() {
+  document.querySelector("#connect")?.click();
+}
+
+function setAiPanelOpen(open) {
+  document.querySelector("#aiPanel").classList.toggle("open", open);
+  document.querySelector("#openAi").setAttribute("aria-expanded", String(open));
+  setTimeout(fitTerminal, 80);
+}
+
+function openAiPanel() {
+  setAiPanelOpen(true);
+}
+
+function revealConnectionForm() {
+  const panel = document.querySelector(".server-config-panel");
+  if (panel) {
+    panel.open = true;
+    panel.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function focusTerminal() {
+  terminalElement.querySelector(".xterm-helper-textarea")?.focus();
+  term.focus();
+}
+
+function setAiThinking(state = {}) {
+  const card = document.querySelector("#aiThinkingCard");
+  const text = document.querySelector("#aiThinkingText");
+  if (!card || !text) return;
+
+  const view = createAiThinkingView(state);
+  text.textContent = view.text;
+  card.hidden = view.hidden;
+}
+
+function updateTerminalSize() {
+  document.querySelector("#terminalSize").textContent = `${term.cols} × ${term.rows}`;
+}
+
+function fitTerminal() {
+  fit.fit();
+  updateTerminalSize();
+  runtime?.resize(term.cols, term.rows);
+}
+
+function showCommandDialog(suggestion) {
+  return new Promise((resolve) => {
+    const view = createCommandDialogView(suggestion);
+    const dialog = document.querySelector("#commandDialog");
+    const explanation = document.querySelector("#commandDialogExplanation");
+    const risk = document.querySelector("#commandDialogRisk");
+    const input = document.querySelector("#commandDialogInput");
+    const validation = document.querySelector("#commandDialogValidation");
+    const cancel = document.querySelector("#commandDialogCancel");
+    const execute = document.querySelector("#commandDialogExecute");
+    explanation.textContent = view.explanation;
+    risk.textContent = view.riskNote;
+    risk.dataset.level = view.riskLevel;
+    input.value = view.command;
+
+    const syncValidity = () => {
+      const hasCommand = input.value.trim().length > 0;
+      execute.disabled = !hasCommand;
+      input.setAttribute("aria-invalid", String(!hasCommand));
+      validation.hidden = hasCommand;
+    };
+
+    const handleInput = () => {
+      syncValidity();
+    };
+
+    const handleCancel = () => {
+      dialog.returnValue = "cancel";
+      dialog.close();
+    };
+
+    const handleSubmit = (event) => {
+      if (!input.value.trim()) {
+        event.preventDefault();
+        syncValidity();
+        input.focus();
+      }
+    };
+
+    const handleClose = () => {
+      dialog.removeEventListener("close", handleClose);
+      input.removeEventListener("input", handleInput);
+      cancel.removeEventListener("click", handleCancel);
+      dialog.querySelector("form").removeEventListener("submit", handleSubmit);
+      resolve(dialog.returnValue === "execute" ? input.value.trim() : "");
+    };
+
+    input.addEventListener("input", handleInput);
+    cancel.addEventListener("click", handleCancel);
+    dialog.querySelector("form").addEventListener("submit", handleSubmit);
+    dialog.addEventListener("close", handleClose);
+    syncValidity();
+    dialog.showModal();
+    input.focus();
+    input.select();
+  });
+}
+
+function renderServerList(connections = []) {
+  setText("#serverSavedCount", `${connections.length} 已保存`);
+  setText("#serverListCount", String(connections.length));
+  const list = document.querySelector("#serverList");
+  if (!list) return;
+  if (!connections.length) {
+    list.innerHTML = '<div class="empty-note">暂无服务器</div>';
+    return;
+  }
+
+  list.replaceChildren(
+    ...connections.map((connection) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "server-list-item";
+
+      const icon = document.createElement("span");
+      icon.className = "server-list-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "▣";
+
+      const copy = document.createElement("span");
+      copy.className = "server-list-copy";
+
+      const name = document.createElement("span");
+      name.className = "server-list-name";
+      name.textContent = connection.name || connection.alias || connection.host || "未命名服务器";
+
+      const target = document.createElement("span");
+      target.className = "server-list-target";
+      target.textContent = `${connection.username || "user"}@${connection.host || "host"}`;
+
+      const signal = document.createElement("span");
+      signal.className = "server-list-signal";
+      signal.setAttribute("aria-hidden", "true");
+      signal.textContent = "≋";
+
+      copy.replaceChildren(name, target);
+      button.replaceChildren(icon, copy, signal);
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".server-list-item").forEach((item) => {
+          item.classList.toggle("is-selected", item === button);
+        });
+        setValue("host", connection.host);
+        setValue("port", String(connection.port));
+        setValue("username", connection.username);
+        setValue("password", "");
+        setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
+        revealConnectionForm();
+        document.querySelector("#password")?.focus();
+      });
+      return button;
+    })
+  );
+}
+
+function updateAiContextPanel(stateInput = {}) {
+  aiContextState = { ...aiContextState, ...stateInput };
+  const state = createAiContextPanelState(aiContextState);
+  document.querySelector("#aiSuggestionContext").textContent = state.suggestionContext;
+  document.querySelector("#aiRiskNote").textContent = state.riskNote;
+  document.querySelector("#aiText").textContent = state.analysis;
+  document.querySelector("#aiRecoveryText").textContent = state.recovery;
+
+  const cue = document.querySelector("#aiErrorCue");
+  cue.hidden = !state.errorCue;
+  document.querySelector("#aiErrorCueText").textContent = state.errorCue;
+
+  const history = document.querySelector("#aiSuggestionHistory");
+  if (!state.history.length) {
+    history.innerHTML = '<div class="empty-note">暂无 AI 建议历史</div>';
+    return;
+  }
+  history.replaceChildren(
+    ...state.history.map((entry) => {
+      const item = document.createElement("div");
+      item.className = "history-item";
+      item.innerHTML = `
+        <div class="history-command">${entry.command}</div>
+        <div class="history-meta">${entry.outcome || "recorded"} · ${entry.riskLevel || "unknown"} · ${entry.connectionTarget || "未连接"}</div>
+      `;
+      return item;
+    })
+  );
+}
+
+runtime = createTerminalWorkspaceRuntime({
+  aiClient,
+  terminalSession,
+  invokeCommand,
+  showCommandDialog,
+  writeTerminal: (data) => term.write(data),
+  clearTerminal: () => term.clear(),
+  onStatus: setStatus,
+  onSession: setSession,
+  onServerActiveCount: (count) => setText("#serverActiveCount", count),
+  onRecentConnections: renderServerList,
+  onAiContext: updateAiContextPanel,
+  onConnectionChange: setConnectionControls,
+  onAiConfigRequired: () => {
+    setAiConfigExpanded(true);
+    focusAiKeyInput();
+  },
+  onAiThinking: setAiThinking,
+  openAiPanel,
+  focusTerminal
+});
+
+terminalElement.addEventListener("mousedown", focusTerminal);
+terminalElement.addEventListener("touchstart", focusTerminal);
+
+term.onData(async (data) => {
+  await runtime.handleTerminalInput(data);
+});
+
+window.addEventListener("resize", fitTerminal);
+
+await listenEvent("terminal-output", (event) => {
+  runtime.handleTerminalOutput(event.payload);
+});
+
+await listenEvent("terminal-ended", (event) => {
+  runtime.handleTerminalEnded(event.payload);
+});
+
+
+document.querySelector(".connection-form")?.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  if (event.target.closest("textarea")) return;
+  event.preventDefault();
+  submitConnectionForm();
+});
+
+document.querySelector("#connect").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const target = `${value("username")}@${value("host")}`;
+  setBusy(button, true);
+  try {
+    await runtime.connect(
+      {
+        host: value("host"),
+        port: Number(value("port") || "22"),
+        username: value("username"),
+        password: value("password"),
+        keyPath: value("keyPath"),
+        proxyJump: value("proxyJump"),
+        cols: term.cols,
+        rows: term.rows
+      },
+      target
+    );
+  } catch (error) {
+    setStatus(`\u8fde\u63a5\u5931\u8d25\uff1a${error}\u3002\u8bf7\u68c0\u67e5\u4e3b\u673a\u3001\u7aef\u53e3\u3001\u7528\u6237\u548c\u51ed\u636e\u3002`, "error");
+    setSession("\u8fde\u63a5\u5931\u8d25", target || "\u8bf7\u68c0\u67e5\u4e3b\u673a\u3001\u7aef\u53e3\u3001\u7528\u6237\u548c\u51ed\u636e");
+  } finally {
+    setBusy(button, false);
+  }
+});
+
+document.querySelector("#disconnect").addEventListener("click", async () => {
+  await runtime.disconnect();
+});
+
+document.querySelector("#clear").addEventListener("click", () => {
+  runtime.clearOutput();
+});
+
+document.querySelector("#copyStatus").addEventListener("click", () => {
+  const status = runtime.isConnected() ? `\u5df2\u8fde\u63a5\uff1a${runtime.currentTarget()}` : "\u672a\u8fde\u63a5";
+  setStatus(status, connectionState());
+  focusTerminal();
+});
+
+function bindWindowDrag(element) {
+  element.addEventListener("pointerdown", async (event) => {
+    if (event.button !== 0) return;
+    if (event.target.closest("button, input, select, textarea, a, summary")) return;
+    const appWindow = await getAppWindow();
+    await appWindow.startDragging();
+  });
+}
+
+bindWindowDrag(document.querySelector(".titlebar-left"));
+bindWindowDrag(document.querySelector(".titlebar-drag-region"));
+
+document.querySelector("#minimizeWindow").addEventListener("click", async () => {
+  try {
+    const appWindow = await getAppWindow();
+    await appWindow.minimize();
+  } catch (error) {
+    setStatus(`最小化失败：${error}`, "error");
+  }
+});
+
+document.querySelector("#maximizeWindow").addEventListener("click", async () => {
+  try {
+    const appWindow = await getAppWindow();
+    if (await appWindow.isMaximized()) {
+      await appWindow.unmaximize();
+    } else {
+      await appWindow.maximize();
+    }
+    setTimeout(fitTerminal, 120);
+  } catch (error) {
+    setStatus(`最大化失败：${error}`, "error");
+  }
+});
+
+document.querySelector("#closeWindow").addEventListener("click", async () => {
+  try {
+    const appWindow = await getAppWindow();
+    await appWindow.close();
+  } catch (error) {
+    setStatus(`关闭失败：${error}`, "error");
+  }
+});
+
+document.querySelector("#toggleSidebar").addEventListener("click", (event) => {
+  const collapsed = document.querySelector("#app").classList.toggle("sidebar-collapsed");
+  event.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+  setTimeout(fitTerminal, 80);
+});
+
+function prepareNewServer() {
+  setValue("host", "");
+  setValue("port", "22");
+  setValue("username", "");
+  setValue("password", "");
+  setValue("keyPath", "");
+  setValue("proxyJump", "");
+  setSession("新建服务器", "填写 SSH 连接信息");
+  setStatus("请填写主机、用户和凭据后连接。", "idle");
+  revealConnectionForm();
+  document.querySelector("#host").focus();
+}
+
+function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {
+  openAiPanel();
+  updateAiContextPanel({
+    analysis: `${featureName} 功能入口已响应。`,
+    recovery
+  });
+  setStatus(`${featureName} 功能入口已响应`, connectionState());
+  focusTerminal();
+}
+
+document.querySelectorAll("[data-action]").forEach((button) => {
+  button.addEventListener("click", (event) => {
+    const action = event.currentTarget.dataset.action;
+    if (action === "add-server" || action === "new-session") {
+      prepareNewServer();
+      return;
+    }
+    if (action === "quick-command") {
+      setStatus("请在终端输入命令或中文运维请求。", connectionState());
+      focusTerminal();
+      return;
+    }
+    if (action === "open-sftp") {
+      document.querySelectorAll(".dock-panel")[1]?.setAttribute("open", "");
+      showFeatureNotice("文件传输", "SFTP 面板已展开。当前版本先保留入口，后续可接入远程文件浏览和传输。");
+      return;
+    }
+    if (action === "open-tunnels") {
+      showFeatureNotice("隧道", "隧道入口已响应。后续可接入本地转发、远程转发和动态代理配置。");
+      return;
+    }
+    if (action === "open-snippets") {
+      showFeatureNotice("命令片段", "命令片段入口已响应。后续可接入常用命令模板和一键填充。");
+      return;
+    }
+    if (action === "refresh-status") {
+      document.querySelectorAll(".dock-panel")[0]?.setAttribute("open", "");
+      setStatus(runtime.isConnected() ? "\u5df2\u5237\u65b0\u670d\u52a1\u5668\u72b6\u6001\u5165\u53e3" : "\u672a\u8fde\u63a5\uff0c\u65e0\u6cd5\u8bfb\u53d6\u670d\u52a1\u5668\u72b6\u6001", runtime.isConnected() ? "connected" : "warning");
+    }
+  });
+});
+
+document.querySelector("#toggleAiConfig").addEventListener("click", () => {
+  const details = document.querySelector("#aiConfigDetails");
+  setAiConfigExpanded(details.hidden);
+});
+
+document.querySelector("#saveApi").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  setBusy(button, true);
+  try {
+    const settings = await aiClient.saveSettings({
+      apiKey: value("apiKey"),
+      model: value("model")
+    });
+    document.querySelector("#apiKey").value = "";
+    runtime.setAiConfigured(settings.configured);
+    document.querySelector("#model").value = settings.model;
+    updateAiConfigurationSummary(settings);
+    if (settings.configured) setAiConfigExpanded(false);
+    setStatus(settings.configured ? "DeepSeek API \u5df2\u4fdd\u5b58" : "DeepSeek API \u672a\u542f\u7528\u3002\u8bf7\u586b\u5199 API Key \u540e\u4fdd\u5b58\u3002", settings.configured ? "connected" : "warning");
+  } catch (error) {
+    document.querySelector("#apiStatus").textContent = `保存失败：${error}`;
+    setStatus(`API 保存失败：${error}。请检查 Key 和网络后重试。`, "error");
+  } finally {
+    setBusy(button, false);
+  }
+});
+
+document.querySelector("#clearApi").addEventListener("click", async () => {
+  document.querySelector("#apiKey").value = "";
+  const settings = await aiClient.saveSettings({
+    apiKey: "",
+    model: value("model")
+  });
+  runtime.setAiConfigured(settings.configured);
+  updateAiConfigurationSummary(settings);
+  setAiConfigExpanded(true);
+  setStatus("DeepSeek API Key 已清除", "warning");
+});
+
+document.querySelector("#openAi").addEventListener("click", () => {
+  const aiPanel = document.querySelector("#aiPanel");
+  setAiPanelOpen(!aiPanel.classList.contains("open"));
+  focusTerminal();
+});
+
+document.querySelector("#closeAi").addEventListener("click", () => {
+  setAiPanelOpen(false);
+});
+
+document.querySelector("#analyze").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  setBusy(button, true);
+  try {
+    await runtime.analyzeOutput();
+  } finally {
+    setBusy(button, false);
+  }
+});
+
+async function loadAiSettings() {
+  const settings = await aiClient.loadSettings();
+  document.querySelector("#baseUrl").textContent = settings.baseUrl;
+  document.querySelector("#anthropicBaseUrl").textContent = settings.anthropicBaseUrl;
+  document.querySelector("#model").value = settings.model;
+  runtime.setAiConfigured(settings.configured);
+  updateAiConfigurationSummary(settings);
+  setAiConfigExpanded(false);
+}
+
+await loadAiSettings();
+await runtime.refreshLocalOperationsMemory();
+setConnectionControls(false);
+updateAiContextPanel();
+fitTerminal();
+focusTerminal();

@@ -1,0 +1,209 @@
+export function renderTerminalLayout(app) {
+  app.innerHTML = terminalLayout;
+}
+
+const terminalLayout = `
+  <header class="titlebar-shell">
+    <div class="titlebar-left" data-tauri-drag-region>
+      <span class="titlebar-prompt" data-tauri-drag-region>&gt;_</span>
+      <span class="titlebar-name" data-tauri-drag-region>AI 运维终端</span>
+      <span class="titlebar-session" data-tauri-drag-region>
+        <span class="status-dot mini" aria-hidden="true"></span>
+        <span>SSH</span>
+        <span id="sessionTitle">未连接</span>
+      </span>
+      <span class="titlebar-subtitle" id="sessionSubtitle" data-tauri-drag-region>等待连接 SSH 会话</span>
+    </div>
+    <div class="titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+    <div class="titlebar-actions">
+      <button class="window-control" id="toggleSidebar" type="button" title="服务器列表" aria-label="展开或收起服务器列表" aria-controls="sidebar" aria-expanded="true">☰</button>
+      <button class="window-control" id="openAi" type="button" aria-controls="aiPanel" aria-expanded="false">AI</button>
+      <button class="window-control" id="clear" type="button">清屏</button>
+      <button class="window-control" id="copyStatus" type="button">状态</button>
+      <button class="window-control" id="minimizeWindow" type="button" aria-label="最小化">－</button>
+      <button class="window-control" id="maximizeWindow" type="button" aria-label="最大化或还原">□</button>
+      <button class="window-control danger" id="closeWindow" type="button" aria-label="关闭">×</button>
+    </div>
+  </header>
+
+  <aside class="sidebar app-sidebar" id="sidebar" aria-label="服务器">
+    <div class="server-list-shell">
+      <div class="server-list-header">
+        <div>
+          <div class="server-heading">
+            <span class="server-heading-icon" aria-hidden="true">▣</span>
+            <span>服务器</span>
+          </div>
+          <div class="server-count-line">
+            <span id="serverSavedCount">0 已保存</span>
+            <span class="separator-dot"></span>
+            <span id="serverActiveCount">0 活跃</span>
+          </div>
+        </div>
+        <button class="server-add-button" type="button" data-action="add-server" aria-label="添加服务器" title="添加服务器">+</button>
+      </div>
+
+      <div class="server-scroll">
+        <section class="server-group server-list-section" aria-labelledby="serverListTitle">
+          <button class="group-heading" type="button" aria-expanded="true">
+            <span>⌄</span>
+            <span id="serverListTitle">服务器列表</span>
+            <span class="group-count" id="serverListCount">0</span>
+          </button>
+          <div class="server-list server-items" id="serverList" aria-live="polite">
+            <div class="empty-note">暂无服务器</div>
+          </div>
+        </section>
+
+        <details class="server-config-panel">
+          <summary>SSH 连接</summary>
+          <section class="connection-form">
+            <label>主机 <input id="host" name="host" placeholder="例如 10.0.0.12" autocomplete="off" /></label>
+            <div class="field-grid">
+              <label>端口 <input id="port" name="port" value="22" inputmode="numeric" autocomplete="off" /></label>
+              <label>用户 <input id="username" name="username" placeholder="root" autocomplete="username" /></label>
+            </div>
+            <label>密码 <input id="password" name="password" type="password" autocomplete="current-password" /></label>
+            <label>Key 路径 <input id="keyPath" name="keyPath" placeholder="C:\\Users\\me\\.ssh\\id_rsa" autocomplete="off" /></label>
+            <label>ProxyJump <input id="proxyJump" name="proxyJump" placeholder="user@jump-host:22" autocomplete="off" /></label>
+            <div class="button-row">
+              <button class="primary" id="connect" type="button">连接</button>
+              <button id="disconnect" type="button">断开</button>
+            </div>
+          </section>
+        </details>
+      </div>
+
+    </div>
+
+    <div class="sidebar-actions">
+      <div class="actions-title">操作</div>
+      <button class="sidebar-action" type="button" data-action="add-server"><span>＋</span><span>添加服务器</span><kbd>Ctrl+N</kbd></button>
+      <button class="sidebar-action" type="button" data-action="quick-command"><span>⚡</span><span>快速命令</span><kbd>Ctrl+K</kbd></button>
+      <button class="sidebar-action" type="button" data-action="open-sftp"><span>▱</span><span>文件传输</span></button>
+      <button class="sidebar-action" type="button" data-action="open-tunnels"><span>⇄</span><span>隧道</span></button>
+      <button class="sidebar-action" type="button" data-action="open-snippets"><span>&gt;_</span><span>命令片段</span></button>
+      <button class="sidebar-action" id="toggleAiConfig" type="button" aria-controls="aiConfigDetails" aria-expanded="false">
+        <span>◎</span><span>AI 设置</span><kbd id="apiStatus" aria-live="polite">未启用</kbd>
+      </button>
+      <div class="ai-config-summary">
+        <span id="aiConfigModel">模型：-</span>
+      </div>
+      <div class="ai-config-details" id="aiConfigDetails" hidden>
+        <label>OpenAI Base URL <div class="readonly" id="baseUrl">https://api.deepseek.com</div></label>
+        <label>Anthropic URL <div class="readonly" id="anthropicBaseUrl">https://api.deepseek.com/anthropic</div></label>
+        <label>模型
+          <select id="model" name="model">
+            <option value="deepseek-v4-pro">deepseek-v4-pro</option>
+            <option value="deepseek-v4-flash">deepseek-v4-flash</option>
+          </select>
+        </label>
+        <label>API Key <input id="apiKey" name="apiKey" type="password" placeholder="sk-..." autocomplete="off" /></label>
+        <div class="button-row">
+          <button id="saveApi" type="button">保存</button>
+          <button id="clearApi" type="button">清除</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="workspace main-workspace">
+    <nav class="session-tabbar" aria-label="会话">
+      <div class="session-rail" aria-hidden="true">
+        <span class="session-rail-bars"><i></i><i></i><i></i></span>
+        <span>0</span>
+      </div>
+      <button class="session-new" type="button" data-action="new-session" aria-label="新建会话">＋ 新建</button>
+      <span class="input-mode-indicator" title="中文输入走 AI，非中文直接发送 SSH">智能输入</span>
+    </nav>
+
+    <section class="terminal-shell" id="terminalShell">
+      <div class="terminal-stage" id="terminalStage">
+        <div class="terminal-frame">
+          <div class="terminal-header">
+            <span class="terminal-dot blue" aria-hidden="true"></span>
+            <span class="terminal-label">AI 运维工作区</span>
+            <span class="terminal-route" id="terminalRoute">未连接 SSH 会话</span>
+          </div>
+          <div class="terminal-output-wrap">
+            <div id="terminal" aria-label="SSH 终端"></div>
+            <div class="ai-thinking-card" id="aiThinkingCard" role="status" aria-live="polite" hidden>
+              <span class="ai-thinking-dot" aria-hidden="true"></span>
+              <span id="aiThinkingText">正在生成命令...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="ai-panel" id="aiPanel" aria-label="AI 分析面板">
+        <div class="ai-panel-header">
+          <div>
+            <div class="ai-title">AI 集成</div>
+            <div class="ai-subtitle">命令建议、风险提示、失败恢复</div>
+          </div>
+          <button class="icon-button dark" id="closeAi" type="button" aria-label="关闭 AI 面板">×</button>
+        </div>
+        <div class="ai-context-grid">
+          <section class="ai-context-block">
+            <div class="context-label">建议说明</div>
+            <p id="aiSuggestionContext">暂无命令建议。</p>
+          </section>
+          <section class="ai-context-block">
+            <div class="context-label">风险提示</div>
+            <p id="aiRiskNote">暂无风险提示。</p>
+          </section>
+          <section class="ai-context-block error-cue" id="aiErrorCue" hidden>
+            <div class="context-label">错误提示</div>
+            <p id="aiErrorCueText"></p>
+          </section>
+        </div>
+        <button class="primary full" id="analyze" type="button">分析当前输出</button>
+        <section class="ai-context-block analysis-block">
+          <div class="context-label">输出分析</div>
+          <pre id="aiText" aria-live="polite">暂无输出分析。</pre>
+        </section>
+        <section class="ai-context-block">
+          <div class="context-label">恢复建议</div>
+          <p id="aiRecoveryText">暂无恢复建议。</p>
+        </section>
+        <section class="ai-context-block history-block">
+          <div class="context-label">最近建议</div>
+          <div id="aiSuggestionHistory" class="history-list" aria-live="polite">
+            <div class="empty-note">暂无 AI 建议历史</div>
+          </div>
+        </section>
+      </aside>
+    </section>
+
+    <section class="workspace-dock" aria-label="工作区面板">
+      <details class="dock-panel">
+        <summary><span>⌃</span><span>服务器状态</span><span class="dock-spacer"></span><select aria-label="刷新间隔"><option>30 秒</option></select><button type="button" data-action="refresh-status">⟳</button></summary>
+      </details>
+      <details class="dock-panel">
+        <summary><span>⌃</span><span>SFTP</span><span class="dock-spacer"></span><button type="button" data-action="open-sftp">↗</button></summary>
+      </details>
+    </section>
+
+    <footer class="statusbar">
+      <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+      <span id="status" aria-live="polite">未连接</span>
+      <span class="status-spacer"></span>
+      <span class="status-pill">DeepSeek</span>
+      <span id="terminalSize">-- × --</span>
+    </footer>
+  </main>
+
+  <dialog class="command-dialog" id="commandDialog" aria-labelledby="commandDialogTitle" aria-describedby="commandDialogExplanation commandDialogRisk commandDialogValidation">
+    <form method="dialog">
+      <div class="dialog-kicker">AI 命令建议</div>
+      <h2 class="dialog-title" id="commandDialogTitle">确认要执行的命令</h2>
+      <p class="dialog-explanation" id="commandDialogExplanation"></p>
+      <p class="dialog-risk" id="commandDialogRisk"></p>
+      <label>命令 <input id="commandDialogInput" name="command" autocomplete="off" /></label>
+      <p class="dialog-validation" id="commandDialogValidation" hidden>命令不能为空。</p>
+      <div class="dialog-actions">
+        <button id="commandDialogCancel" type="button" value="cancel">取消</button>
+        <button class="primary" id="commandDialogExecute" type="submit" value="execute">执行</button>
+      </div>
+    </form>
+  </dialog>
+`;

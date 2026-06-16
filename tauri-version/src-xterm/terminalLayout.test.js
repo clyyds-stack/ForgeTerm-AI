@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { renderTerminalLayout } from "./terminalLayout.js";
+
+function renderHtml() {
+  const app = { innerHTML: "" };
+  renderTerminalLayout(app);
+  return app.innerHTML;
+}
+
+test("terminal layout does not render demo servers or demo sessions", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes("演示"), false);
+  assert.equal(html.includes("边缘节点-01"), false);
+  assert.equal(html.includes("接口沙箱"), false);
+  assert.equal(html.includes("203.0.113.12"), false);
+  assert.equal(html.includes("198.51.100.24"), false);
+  assert.equal(html.includes("data-server-username=\"demo\""), false);
+});
+
+test("terminal layout starts from real empty connection state", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes("服务器列表"), true);
+  assert.equal(html.includes("暂无服务器"), true);
+  assert.equal(html.includes("最近连接"), false);
+  assert.equal(html.includes("暂无最近连接"), false);
+  assert.equal(html.includes("未连接"), true);
+  assert.equal(html.includes("等待连接 SSH 会话"), true);
+});
+
+test("terminal sidebar keeps secondary controls compact by default", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('<details class="server-config-panel" open>'), false);
+  assert.equal(html.includes('<details class="server-config-panel">'), true);
+  assert.equal(html.includes('class="server-add-row"'), false);
+});

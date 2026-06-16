@@ -1,0 +1,60 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export function createTerminalAdapter(runtimeWindow = window) {
+  const hasTauriRuntime = Boolean(runtimeWindow.__TAURI_INTERNALS__);
+
+  return {
+    invokeCommand: hasTauriRuntime ? invoke : previewInvokeCommand,
+    listenEvent: hasTauriRuntime ? listen : async () => () => {}
+  };
+}
+
+async function previewInvokeCommand(command, args = {}) {
+  if (command === "ai_settings_load") {
+    return {
+      baseUrl: "https://api.deepseek.com",
+      anthropicBaseUrl: "https://api.deepseek.com/anthropic",
+      model: "deepseek-v4-pro",
+      configured: true
+    };
+  }
+
+  if (command === "local_operations_memory_load") {
+    return {
+      recentConnections: [
+        {
+          name: "边缘节点-01",
+          host: "10.0.0.12",
+          port: 22,
+          username: "root",
+          lastConnectedAt: "preview"
+        },
+        {
+          name: "接口沙箱",
+          host: "10.0.0.24",
+          port: 22,
+          username: "ops",
+          lastConnectedAt: "preview"
+        }
+      ],
+      aiSuggestionHistory: []
+    };
+  }
+
+  if (command === "ai_suggestion_history_record") {
+    return {
+      recentConnections: [],
+      aiSuggestionHistory: [args.request]
+    };
+  }
+
+  if (command === "terminal_command_suggestion") {
+    return {
+      command: "uptime",
+      explanation: `预览模式：根据“${args.userRequest || "当前请求"}”建议先查看系统负载。`
+    };
+  }
+
+  throw new Error(`Browser preview does not support ${command}`);
+}

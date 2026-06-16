@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+.env
+.env.*
+!.env.example
+
+*.log
+*.tmp
+*.bak
+
+src-tauri/target/release/bundle/
