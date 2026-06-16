@@ -190,6 +190,7 @@ mod tests {
             port: 22,
             username: "root".to_string(),
             password: "secret-password".to_string(),
+            protected_password: None,
             key_path: "C:/Users/me/.ssh/id_rsa".to_string(),
             proxy_jump: "jump@10.0.0.1:22".to_string(),
             connected_at: "2026-06-16T02:10:00Z".to_string(),
@@ -211,6 +212,8 @@ mod tests {
                 host: "10.0.0.12".to_string(),
                 port: 22,
                 username: "root".to_string(),
+                password: String::new(),
+                protected_password: None,
                 last_connected_at: "2026-06-16T02:10:00Z".to_string(),
             }]
         );

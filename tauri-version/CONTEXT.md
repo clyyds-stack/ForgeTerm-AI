@@ -26,8 +26,8 @@ This repository contains a local Tauri desktop app for an AI operations assistan
 - **Non-disruptive error cue**: a passive UI signal that recent terminal output may contain an error and can be analyzed. It must not automatically call the AI, open a modal, or interrupt direct terminal input.
 - **Missing AI configuration**: when a natural-language operations request is submitted before DeepSeek is configured, the app should show an error/status message and must not send the Chinese request text to SSH.
 - **AI configuration summary**: a compact left-sidebar state for DeepSeek configuration. It should keep the connection workflow primary by showing only AI enablement/model status until configuration needs to be expanded.
-- **Recent connection**: a lightweight remembered SSH target shown near the connection form, containing host, user, port, and last connected time. It is not a full host inventory and must not require storing passwords in plaintext.
-- **Local operations memory**: lightweight data saved only on the user's machine for convenience, such as recent connections and AI suggestion history. It should default to a small recent list, must not sync to a service, and must not store SSH passwords, API keys in plaintext, or full terminal output.
+- **Recent connection**: a lightweight remembered SSH target shown near the connection form, containing host, user, port, last connected time, and an optional OS-protected password. It is not a full host inventory and must not store passwords in plaintext.
+- **Local operations memory**: lightweight data saved only on the user's machine for convenience, such as recent connections and AI suggestion history. It should default to a small recent list, must not sync to a service, and must not store SSH passwords, API keys in plaintext, or full terminal output. Saved SSH passwords must be encrypted with the local OS secret protection before being written to disk.
 - **Tauri shell**: the native desktop wrapper and permissions layer.
 
 ## Architecture Notes

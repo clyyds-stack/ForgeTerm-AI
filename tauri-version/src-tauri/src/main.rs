@@ -86,6 +86,7 @@ fn terminal_connect(
         port: config.port,
         username: config.username.clone(),
         password: config.password.clone(),
+        protected_password: protect_optional_secret(&config.password)?,
         key_path: config.key_path.clone(),
         proxy_jump: config.proxy_jump.clone(),
         connected_at: current_timestamp(),
@@ -207,7 +208,9 @@ fn ai_settings_save(request: SaveAiSettingsRequest) -> Result<AiSettingsView, St
 
 #[tauri::command]
 fn local_operations_memory_load() -> LocalOperationsMemory {
-    load_local_operations_memory().unwrap_or_default()
+    let mut memory = load_local_operations_memory().unwrap_or_default();
+    hydrate_recent_connection_passwords(&mut memory);
+    memory
 }
 
 #[tauri::command]
@@ -222,17 +225,32 @@ fn server_profile_save(request: SaveServerProfileRequest) -> Result<LocalOperati
     }
 
     let mut memory = load_local_operations_memory().unwrap_or_default();
+    let port = if request.port == 0 { 22 } else { request.port };
+    let protected_password = match protect_optional_secret(&request.password)? {
+        Some(protected) => Some(protected),
+        None => memory
+            .recent_connections
+            .iter()
+            .find(|connection| {
+                connection.host == host
+                    && connection.port == port
+                    && connection.username == username
+            })
+            .and_then(|connection| connection.protected_password.clone()),
+    };
     memory.record_recent_connection(RecentConnectionInput {
         name: request.name.trim().to_string(),
         host: host.to_string(),
-        port: if request.port == 0 { 22 } else { request.port },
+        port,
         username: username.to_string(),
         password: request.password,
+        protected_password,
         key_path: String::new(),
         proxy_jump: String::new(),
         connected_at: current_timestamp(),
     });
     save_local_operations_memory(&memory)?;
+    hydrate_recent_connection_passwords(&mut memory);
     Ok(memory)
 }
 
@@ -281,6 +299,25 @@ fn current_timestamp() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_secs().to_string())
         .unwrap_or_else(|_| "0".to_string())
+}
+
+fn protect_optional_secret(secret: &str) -> Result<Option<String>, String> {
+    let trimmed = secret.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    protect_secret(trimmed).map(Some)
+}
+
+fn hydrate_recent_connection_passwords(memory: &mut LocalOperationsMemory) {
+    for connection in &mut memory.recent_connections {
+        let Some(protected_password) = connection.protected_password.as_deref() else {
+            continue;
+        };
+        if let Ok(password) = unprotect_secret(protected_password) {
+            connection.password = password;
+        }
+    }
 }
 
 fn main() {

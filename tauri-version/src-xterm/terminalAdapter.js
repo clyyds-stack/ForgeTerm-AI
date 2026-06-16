@@ -50,6 +50,7 @@ async function previewInvokeCommand(command, args = {}) {
           host: args.request?.host || "",
           port: args.request?.port || 22,
           username: args.request?.username || "",
+          password: args.request?.password || "",
           lastConnectedAt: "preview"
         }
       ],

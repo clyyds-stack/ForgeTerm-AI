@@ -695,7 +695,7 @@ function renderServerList(connections = []) {
         setValue("serverName", connection.name || connection.alias || connection.host || "");
         setValue("serverHost", connection.host || "");
         setValue("serverUsername", connection.username || "");
-        setValue("serverPassword", "");
+        setValue("serverPassword", connection.password || "");
         setCurrentServerSummary(connection.name || connection.alias || connection.host || "未命名服务器", `${connection.username || "user"}@${connection.host || "host"}`);
         setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
         openServerDrawer();

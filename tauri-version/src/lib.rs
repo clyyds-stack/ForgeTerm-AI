@@ -235,6 +235,10 @@ pub struct RecentConnection {
     pub host: String,
     pub port: u16,
     pub username: String,
+    #[serde(default, skip_serializing)]
+    pub password: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protected_password: Option<String>,
     pub last_connected_at: String,
 }
 
@@ -245,6 +249,7 @@ pub struct RecentConnectionInput {
     pub port: u16,
     pub username: String,
     pub password: String,
+    pub protected_password: Option<String>,
     pub key_path: String,
     pub proxy_jump: String,
     pub connected_at: String,
@@ -285,6 +290,8 @@ impl LocalOperationsMemory {
             host: input.host.trim().to_string(),
             port: input.port,
             username: input.username.trim().to_string(),
+            password: String::new(),
+            protected_password: input.protected_password,
             last_connected_at: input.connected_at,
         };
 
@@ -1344,6 +1351,7 @@ mod tests {
             port: 22,
             username: "root".to_string(),
             password: "secret-password".to_string(),
+            protected_password: None,
             key_path: "C:/Users/me/.ssh/id_rsa".to_string(),
             proxy_jump: "jump@10.0.0.1:22".to_string(),
             connected_at: "2026-06-16T01:50:00Z".to_string(),
@@ -1373,6 +1381,7 @@ mod tests {
                 port: 22,
                 username: "root".to_string(),
                 password: String::new(),
+                protected_password: None,
                 key_path: String::new(),
                 proxy_jump: String::new(),
                 connected_at: format!("2026-06-16T01:{index:02}:00Z"),
@@ -1389,6 +1398,7 @@ mod tests {
             port: 22,
             username: "root".to_string(),
             password: String::new(),
+            protected_password: None,
             key_path: String::new(),
             proxy_jump: String::new(),
             connected_at: "2026-06-16T02:00:00Z".to_string(),
@@ -1417,6 +1427,7 @@ mod tests {
             port: 22,
             username: "root".to_string(),
             password: String::new(),
+            protected_password: None,
             key_path: String::new(),
             proxy_jump: String::new(),
             connected_at: "2026-06-16T02:00:00Z".to_string(),
@@ -1427,6 +1438,7 @@ mod tests {
             port: 22,
             username: "ops".to_string(),
             password: String::new(),
+            protected_password: None,
             key_path: String::new(),
             proxy_jump: String::new(),
             connected_at: "2026-06-16T02:01:00Z".to_string(),
@@ -1447,6 +1459,7 @@ mod tests {
             port: 22,
             username: String::new(),
             password: String::new(),
+            protected_password: None,
             key_path: String::new(),
             proxy_jump: String::new(),
             connected_at: "2026-06-16T02:00:00Z".to_string(),
