@@ -249,19 +249,13 @@ function showToolPanel(kind, options = {}) {
       subtitle: "生成 SSH 端口转发命令",
       panel: "#tunnelTool",
       command: ""
-    },
-    snippets: {
-      title: "命令片段",
-      subtitle: "选择常用运维片段，填入或执行",
-      panel: "#snippetTool",
-      command: "systemctl status nginx --no-pager"
     }
   };
   const config = tools[kind];
   if (!config) return;
   document.querySelector("#toolPanelTitle").textContent = config.title;
   document.querySelector("#toolPanelSubtitle").textContent = config.subtitle;
-  document.querySelectorAll("#quickCommandTool, #sftpTool, #tunnelTool, #snippetTool").forEach((panel) => {
+  document.querySelectorAll("#quickCommandTool, #sftpTool, #tunnelTool").forEach((panel) => {
     panel.hidden = `#${panel.id}` !== config.panel;
   });
   const toolPanel = document.querySelector("#toolPanel");
@@ -817,7 +811,7 @@ window.addEventListener("keydown", (event) => {
   showToolPanel("quick");
 });
 
-document.querySelectorAll('[data-action="quick-command"], [data-action="open-sftp"], [data-action="open-tunnels"], [data-action="open-snippets"]').forEach((button) => {
+document.querySelectorAll('[data-action="quick-command"], [data-action="open-sftp"], [data-action="open-tunnels"]').forEach((button) => {
   button.addEventListener(
     "click",
     (event) => {
@@ -836,9 +830,7 @@ document.querySelectorAll('[data-action="quick-command"], [data-action="open-sft
       if (action === "open-tunnels") {
         showToolPanel("tunnel");
         buildTunnelCommand();
-        return;
       }
-      showToolPanel("snippets");
     },
     true
   );
@@ -886,10 +878,6 @@ document.querySelectorAll("[data-action]").forEach((button) => {
     }
     if (action === "open-tunnels") {
       showFeatureNotice("隧道", "隧道入口已响应。后续可接入本地转发、远程转发和动态代理配置。");
-      return;
-    }
-    if (action === "open-snippets") {
-      showFeatureNotice("命令片段", "命令片段入口已响应。后续可接入常用命令模板和一键填充。");
       return;
     }
     if (action === "refresh-status") {

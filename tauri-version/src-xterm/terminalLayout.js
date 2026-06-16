@@ -96,7 +96,6 @@ const terminalLayout = `
     <div class="sidebar-actions">
       <div class="actions-title">操作</div>
       <button class="sidebar-action" type="button" data-action="open-tunnels"><span>⇄</span><span>隧道</span></button>
-      <button class="sidebar-action" type="button" data-action="open-snippets"><span>&gt;_</span><span>命令片段</span></button>
       <button class="sidebar-action" id="toggleAiConfig" type="button" aria-controls="aiConfigDetails" aria-expanded="false">
         <span>◎</span><span>AI 设置</span><kbd id="apiStatus" aria-live="polite">未启用</kbd>
       </button>
@@ -204,12 +203,6 @@ const terminalLayout = `
           <button type="button" data-tool-command="systemctl --failed --no-pager">失败服务</button>
           <button type="button" data-tool-command="journalctl -xe --no-pager | tail -80">最近错误</button>
           <button type="button" data-tool-command="ss -lntp">监听端口</button>
-        </div>
-        <div class="tool-grid" id="snippetTool" hidden>
-          <button type="button" data-tool-command="systemctl status nginx --no-pager">查看 nginx</button>
-          <button type="button" data-tool-command="tail -n 120 /var/log/nginx/error.log">nginx 错误日志</button>
-          <button type="button" data-tool-command="docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'">Docker 列表</button>
-          <button type="button" data-tool-command="du -xh /var/log 2>/dev/null | sort -h | tail -20">日志占用</button>
         </div>
         <div class="file-manager" id="sftpTool">
           <div class="file-manager-header">

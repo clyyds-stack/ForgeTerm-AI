@@ -57,15 +57,17 @@ test("terminal layout includes actionable operation tools", () => {
   assert.equal(html.includes('id="quickCommandTool"'), true);
   assert.equal(html.includes('id="sftpTool"'), true);
   assert.equal(html.includes('id="tunnelTool"'), true);
-  assert.equal(html.includes('id="snippetTool"'), true);
   assert.equal(html.includes('id="executeToolCommand"'), true);
 });
 
-test("terminal sidebar does not duplicate quick command or file manager entries", () => {
+test("terminal sidebar keeps only tunnel and AI settings actions", () => {
   const html = renderHtml();
 
   assert.equal(html.includes('class="sidebar-action" type="button" data-action="quick-command"'), false);
   assert.equal(html.includes('class="sidebar-action" type="button" data-action="open-sftp"'), false);
+  assert.equal(html.includes('class="sidebar-action" type="button" data-action="open-snippets"'), false);
+  assert.equal(html.includes('class="sidebar-action" type="button" data-action="open-tunnels"'), true);
+  assert.equal(html.includes('id="toggleAiConfig"'), true);
   assert.equal(html.includes('<summary data-action="open-sftp">'), true);
 });
 
