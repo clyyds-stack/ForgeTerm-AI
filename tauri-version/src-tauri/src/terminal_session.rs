@@ -379,12 +379,17 @@ fn run_ssh_capture(
     });
 
     let start = Instant::now();
+    let mut child_exited_at: Option<Instant> = None;
     let mut password_sent = false;
     let mut output = String::new();
     loop {
         if start.elapsed() > timeout {
             let _ = child.kill();
             return Err("读取远程目录超时".to_string());
+        }
+        if child_exited_at.is_some_and(|exited_at| exited_at.elapsed() > Duration::from_millis(500))
+        {
+            break;
         }
 
         match output_rx.recv_timeout(Duration::from_millis(50)) {
@@ -398,16 +403,12 @@ fn run_ssh_capture(
                     let _ = writer.flush();
                 }
                 output.push_str(&text);
-                if child.try_wait().map_err(|error| error.to_string())?.is_some() {
-                    break;
-                }
+                note_child_exit(&mut child, &mut child_exited_at)?;
             }
             Ok(Ok(None)) => break,
             Ok(Err(error)) => return Err(format!("读取远程目录失败: {error}")),
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if child.try_wait().map_err(|error| error.to_string())?.is_some() {
-                    break;
-                }
+                note_child_exit(&mut child, &mut child_exited_at)?;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
@@ -415,6 +416,17 @@ fn run_ssh_capture(
 
     let _ = child.wait();
     Ok(output)
+}
+
+fn note_child_exit(
+    child: &mut Box<dyn Child + Send + Sync>,
+    child_exited_at: &mut Option<Instant>,
+) -> Result<(), String> {
+    if child_exited_at.is_none() && child.try_wait().map_err(|error| error.to_string())?.is_some()
+    {
+        *child_exited_at = Some(Instant::now());
+    }
+    Ok(())
 }
 
 fn parse_directory_entries(output: &str) -> Vec<RemoteDirectoryEntry> {
