@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --sidebar-width: 236px;
   --tokyo-bg: #1a1b26;
   --tokyo-bg-dark: #16161e;
   --tokyo-bg-deep: #11111a;
@@ -79,7 +80,7 @@ select:focus-visible {
   height: 100vh;
   min-height: 0;
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: 36px minmax(0, 1fr);
   overflow: hidden;
   background: var(--tokyo-bg-dark);
@@ -702,7 +703,7 @@ button.primary:hover {
 .server-drawer {
   position: fixed;
   top: 50px;
-  left: 204px;
+  left: calc(var(--sidebar-width) + 8px);
   z-index: 12;
   width: 292px;
   max-height: calc(100vh - 76px);
@@ -1509,7 +1510,7 @@ kbd,
 
 @media (max-width: 900px) {
   #app {
-    grid-template-columns: 196px minmax(0, 1fr);
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   }
 
   .terminal-shell:has(.ai-panel.open) {
