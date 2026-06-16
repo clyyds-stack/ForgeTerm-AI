@@ -1096,7 +1096,8 @@ kbd,
 }
 
 .tool-grid[hidden],
-.tool-form[hidden] {
+.tool-form[hidden],
+.file-manager[hidden] {
   display: none;
 }
 
@@ -1130,6 +1131,74 @@ kbd,
 
 .tool-form.tunnel-form {
   grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+}
+
+.file-manager {
+  margin-bottom: 10px;
+}
+
+.file-manager-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+.file-manager-toolbar button {
+  min-height: 32px;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-radius: 6px;
+  padding: 0 10px;
+  color: var(--tokyo-fg);
+  background: var(--tokyo-bg);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.file-manager-list {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-radius: 8px;
+  background: var(--tokyo-bg);
+}
+
+.file-row {
+  width: 100%;
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid rgba(41, 46, 66, 0.7);
+  padding: 0 10px;
+  text-align: left;
+}
+
+.file-row:last-child {
+  border-bottom: 0;
+}
+
+.file-row:hover {
+  background: var(--tokyo-bg-hl);
+}
+
+.file-row[data-kind="dir"] .file-icon,
+.file-row[data-kind="dir"] .file-name {
+  color: var(--tokyo-blue);
+}
+
+.file-name {
+  overflow: hidden;
+  color: var(--tokyo-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-meta {
+  color: var(--tokyo-comment);
+  font-size: 11px;
 }
 
 .tool-command-field {

@@ -174,8 +174,8 @@ function showToolPanel(kind) {
       command: "uptime"
     },
     sftp: {
-      title: "文件传输",
-      subtitle: "根据当前服务器生成 scp 命令",
+      title: "文件管理",
+      subtitle: "浏览当前 SSH 服务器文件目录",
       panel: "#sftpTool",
       command: ""
     },
@@ -221,6 +221,85 @@ function buildFileTransferCommand() {
       ? `scp ${remote} ${localPath || "."}`
       : `scp ${localPath || "./file"} ${remote}`;
   setToolCommand(command);
+}
+
+function joinRemotePath(basePath, name) {
+  if (!basePath || basePath === ".") return name;
+  if (basePath === "/") return `/${name}`;
+  return `${basePath.replace(/\/$/, "")}/${name}`;
+}
+
+function parentRemotePath(path) {
+  const trimmed = (path || ".").trim();
+  if (!trimmed || trimmed === "." || trimmed === "/") return ".";
+  const normalized = trimmed.replace(/\/$/, "");
+  const index = normalized.lastIndexOf("/");
+  if (index <= 0) return ".";
+  return normalized.slice(0, index);
+}
+
+function formatFileSize(size) {
+  if (!Number.isFinite(size) || size <= 0) return "-";
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function renderRemoteFiles(listing) {
+  const list = document.querySelector("#remoteFileList");
+  if (!list) return;
+  setValue("remotePathInput", listing.path || ".");
+  const entries = listing.entries || [];
+  if (!entries.length) {
+    list.innerHTML = '<div class="empty-note">目录为空</div>';
+    return;
+  }
+  list.replaceChildren(
+    ...entries.map((entry) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "file-row";
+      item.dataset.kind = entry.kind || "file";
+
+      const icon = document.createElement("span");
+      icon.className = "file-icon";
+      icon.textContent = entry.kind === "dir" ? "▸" : "·";
+
+      const name = document.createElement("span");
+      name.className = "file-name";
+      name.textContent = entry.name;
+
+      const meta = document.createElement("span");
+      meta.className = "file-meta";
+      meta.textContent = entry.kind === "dir" ? "目录" : formatFileSize(entry.size);
+
+      item.replaceChildren(icon, name, meta);
+      item.addEventListener("click", async () => {
+        const path = joinRemotePath(value("remotePathInput"), entry.name);
+        if (entry.kind === "dir") {
+          await loadRemoteDirectory(path);
+        } else {
+          setToolCommand(`cat ${quoteShellValue(path)}`);
+        }
+      });
+      return item;
+    })
+  );
+}
+
+async function loadRemoteDirectory(path = value("remotePathInput") || ".") {
+  const list = document.querySelector("#remoteFileList");
+  if (list) list.innerHTML = '<div class="empty-note">正在读取目录...</div>';
+  try {
+    const listing = await invokeCommand("remote_directory_list", {
+      request: { path }
+    });
+    renderRemoteFiles(listing);
+    setStatus("文件目录已刷新", connectionState());
+  } catch (error) {
+    if (list) list.innerHTML = `<div class="empty-note">读取失败：${error}</div>`;
+    setStatus(`读取文件目录失败：${error}`, "error");
+  }
 }
 
 function buildTunnelCommand() {
@@ -631,7 +710,12 @@ document.querySelectorAll("[data-tool-command]").forEach((button) => {
   });
 });
 
-document.querySelector("#buildFileCommand")?.addEventListener("click", buildFileTransferCommand);
+document.querySelector("#refreshRemoteFiles")?.addEventListener("click", () => {
+  loadRemoteDirectory();
+});
+document.querySelector("#fileParentDirectory")?.addEventListener("click", () => {
+  loadRemoteDirectory(parentRemotePath(value("remotePathInput")));
+});
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", buildTunnelCommand);
 
 document.querySelector("#insertToolCommand")?.addEventListener("click", () => {
@@ -663,7 +747,7 @@ document.querySelectorAll('[data-action="quick-command"], [data-action="open-sft
       }
       if (action === "open-sftp") {
         showToolPanel("sftp");
-        buildFileTransferCommand();
+        loadRemoteDirectory();
         return;
       }
       if (action === "open-tunnels") {

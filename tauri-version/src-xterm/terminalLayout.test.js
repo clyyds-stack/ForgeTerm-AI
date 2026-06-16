@@ -66,3 +66,13 @@ test("terminal layout includes actionable operation tools", () => {
   assert.equal(html.includes('id="snippetTool"'), true);
   assert.equal(html.includes('id="executeToolCommand"'), true);
 });
+
+test("terminal layout labels file action as file management", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes("文件管理"), true);
+  assert.equal(html.includes('id="remotePathInput"'), true);
+  assert.equal(html.includes('id="remoteFileList"'), true);
+  assert.equal(html.includes('id="refreshRemoteFiles"'), true);
+  assert.equal(html.includes("文件传输"), false);
+});

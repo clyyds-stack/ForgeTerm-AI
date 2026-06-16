@@ -3,17 +3,19 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 #[derive(Default)]
 pub struct TerminalSessionManager {
     session_id: Mutex<u64>,
+    current_config: Mutex<Option<TerminalConnectConfig>>,
     writer: Mutex<Option<Box<dyn Write + Send>>>,
     child: Mutex<Option<Box<dyn Child + Send + Sync>>>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalConnectConfig {
     pub(crate) host: String,
@@ -40,6 +42,22 @@ struct TerminalEndedEvent {
     message: String,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDirectoryEntry {
+    pub name: String,
+    pub kind: String,
+    pub size: u64,
+    pub modified_at: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDirectoryListing {
+    pub path: String,
+    pub entries: Vec<RemoteDirectoryEntry>,
+}
+
 impl TerminalSessionManager {
     pub fn connect(
         self: &Arc<Self>,
@@ -56,6 +74,10 @@ impl TerminalSessionManager {
         };
 
         self.clear_existing_session();
+        *self
+            .current_config
+            .lock()
+            .map_err(|_| "config lock poisoned")? = Some(config.clone());
 
         let pty_system = native_pty_system();
         let pair = pty_system
@@ -200,7 +222,29 @@ impl TerminalSessionManager {
 
     pub fn disconnect(&self) -> Result<(), String> {
         self.clear_existing_session();
+        if let Ok(mut config) = self.current_config.lock() {
+            *config = None;
+        }
         Ok(())
+    }
+
+    pub fn list_directory(&self, path: String) -> Result<RemoteDirectoryListing, String> {
+        let config = self
+            .current_config
+            .lock()
+            .map_err(|_| "config lock poisoned")?
+            .clone()
+            .ok_or_else(|| "请先连接服务器".to_string())?;
+        let path = normalize_remote_path(&path);
+        let command = format!(
+            "dir={}; cd -- \"$dir\" && for f in .* *; do [ \"$f\" = \".\" ] || [ \"$f\" = \"..\" ] && continue; [ -e \"$f\" ] || continue; if [ -d \"$f\" ]; then k=dir; elif [ -L \"$f\" ]; then k=link; else k=file; fi; s=$(stat -c %s -- \"$f\" 2>/dev/null || echo 0); m=$(stat -c %y -- \"$f\" 2>/dev/null | cut -d. -f1); printf '%s\\t%s\\t%s\\t%s\\n' \"$k\" \"$s\" \"$m\" \"$f\"; done",
+            shell_quote(&path)
+        );
+        let output = run_ssh_capture(&config, &command, Duration::from_secs(12))?;
+        Ok(RemoteDirectoryListing {
+            path,
+            entries: parse_directory_entries(&output),
+        })
     }
 
     fn clear_existing_session(&self) {
@@ -221,4 +265,144 @@ impl TerminalSessionManager {
             *master = None;
         }
     }
+}
+
+fn normalize_remote_path(path: &str) -> String {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        ".".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn run_ssh_capture(
+    config: &TerminalConnectConfig,
+    remote_command: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let pty_system = native_pty_system();
+    let pair = pty_system
+        .openpty(PtySize {
+            rows: 24,
+            cols: 120,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|error| format!("无法创建文件管理 PTY: {error}"))?;
+
+    let mut command = CommandBuilder::new("ssh");
+    command.args([
+        "-p",
+        &config.port.to_string(),
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "ConnectTimeout=8",
+    ]);
+
+    if !config.password.is_empty() {
+        command.args([
+            "-o",
+            "BatchMode=no",
+            "-o",
+            "NumberOfPasswordPrompts=1",
+            "-o",
+            "PreferredAuthentications=password",
+            "-o",
+            "PubkeyAuthentication=no",
+        ]);
+    } else if !config.key_path.trim().is_empty() {
+        command.args(["-i", config.key_path.trim()]);
+    }
+
+    if !config.proxy_jump.trim().is_empty() {
+        command.args(["-J", config.proxy_jump.trim()]);
+    }
+
+    command.arg(format!("{}@{}", config.username, config.host));
+    command.args(["sh", "-lc", remote_command]);
+
+    let mut child = pair
+        .slave
+        .spawn_command(command)
+        .map_err(|error| format!("无法启动远程文件列表命令: {error}"))?;
+    drop(pair.slave);
+
+    let mut reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|error| format!("无法读取文件列表输出: {error}"))?;
+    let mut writer = pair
+        .master
+        .take_writer()
+        .map_err(|error| format!("无法写入文件列表 PTY: {error}"))?;
+    let start = Instant::now();
+    let mut password_sent = false;
+    let mut output = String::new();
+    let mut buffer = [0_u8; 4096];
+
+    loop {
+        if start.elapsed() > timeout {
+            let _ = child.kill();
+            return Err("读取远程目录超时".to_string());
+        }
+
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(size) => {
+                let text = String::from_utf8_lossy(&buffer[..size]).to_string();
+                if !config.password.is_empty()
+                    && !password_sent
+                    && terminal_output_contains_password_prompt(&text)
+                {
+                    password_sent = true;
+                    let _ = writer.write_all(format!("{}\r", config.password).as_bytes());
+                    let _ = writer.flush();
+                }
+                output.push_str(&text);
+                if child.try_wait().map_err(|error| error.to_string())?.is_some() {
+                    break;
+                }
+            }
+            Err(error) => return Err(format!("读取远程目录失败: {error}")),
+        }
+    }
+
+    let _ = child.wait();
+    Ok(output)
+}
+
+fn parse_directory_entries(output: &str) -> Vec<RemoteDirectoryEntry> {
+    let mut entries = Vec::new();
+    for line in output.lines() {
+        let mut parts = line.splitn(4, '\t');
+        let Some(kind) = parts.next() else { continue };
+        let Some(size) = parts.next() else { continue };
+        let Some(modified_at) = parts.next() else {
+            continue;
+        };
+        let Some(name) = parts.next() else { continue };
+        if name.trim().is_empty() {
+            continue;
+        }
+        entries.push(RemoteDirectoryEntry {
+            name: name.to_string(),
+            kind: kind.to_string(),
+            size: size.parse().unwrap_or(0),
+            modified_at: modified_at.to_string(),
+        });
+    }
+    entries.sort_by(|left, right| {
+        let left_dir = left.kind == "dir";
+        let right_dir = right.kind == "dir";
+        right_dir
+            .cmp(&left_dir)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+    entries
 }

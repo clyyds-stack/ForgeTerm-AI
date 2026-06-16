@@ -68,6 +68,17 @@ async function previewInvokeCommand(command, args = {}) {
     };
   }
 
+  if (command === "remote_directory_list") {
+    return {
+      path: args.request?.path || ".",
+      entries: [
+        { name: "var", kind: "dir", size: 0, modifiedAt: "preview" },
+        { name: "etc", kind: "dir", size: 0, modifiedAt: "preview" },
+        { name: "nginx.conf", kind: "file", size: 2048, modifiedAt: "preview" }
+      ]
+    };
+  }
+
   if (command === "ai_suggestion_history_record") {
     return {
       recentConnections: [],

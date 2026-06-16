@@ -63,7 +63,7 @@ const terminalLayout = `
     <div class="sidebar-actions">
       <div class="actions-title">操作</div>
       <button class="sidebar-action" type="button" data-action="quick-command"><span>⚡</span><span>快速命令</span><kbd>Ctrl+K</kbd></button>
-      <button class="sidebar-action" type="button" data-action="open-sftp"><span>▱</span><span>文件传输</span></button>
+      <button class="sidebar-action" type="button" data-action="open-sftp"><span>▱</span><span>文件管理</span></button>
       <button class="sidebar-action" type="button" data-action="open-tunnels"><span>⇄</span><span>隧道</span></button>
       <button class="sidebar-action" type="button" data-action="open-snippets"><span>&gt;_</span><span>命令片段</span></button>
       <button class="sidebar-action" id="toggleAiConfig" type="button" aria-controls="aiConfigDetails" aria-expanded="false">
@@ -179,7 +179,7 @@ const terminalLayout = `
         <summary><span>⌃</span><span>服务器状态</span><span class="dock-spacer"></span><select aria-label="刷新间隔"><option>30 秒</option></select><button type="button" data-action="refresh-status">⟳</button></summary>
       </details>
       <details class="dock-panel">
-        <summary><span>⌃</span><span>SFTP</span><span class="dock-spacer"></span><button type="button" data-action="open-sftp">↗</button></summary>
+        <summary><span>⌃</span><span>文件管理</span><span class="dock-spacer"></span><button type="button" data-action="open-sftp">↗</button></summary>
       </details>
       <section class="tool-panel" id="toolPanel" hidden>
         <div class="tool-panel-header">
@@ -203,16 +203,15 @@ const terminalLayout = `
           <button type="button" data-tool-command="docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'">Docker 列表</button>
           <button type="button" data-tool-command="du -xh /var/log 2>/dev/null | sort -h | tail -20">日志占用</button>
         </div>
-        <div class="tool-form" id="sftpTool" hidden>
-          <label>本地路径 <input id="fileLocalPath" placeholder="C:\\Users\\me\\file.txt" /></label>
-          <label>远程路径 <input id="fileRemotePath" placeholder="/tmp/file.txt" /></label>
-          <label>方向
-            <select id="fileTransferDirection">
-              <option value="upload">上传到服务器</option>
-              <option value="download">下载到本地</option>
-            </select>
-          </label>
-          <button type="button" id="buildFileCommand">生成 scp 命令</button>
+        <div class="file-manager" id="sftpTool" hidden>
+          <div class="file-manager-toolbar">
+            <label>远程路径 <input id="remotePathInput" value="." autocomplete="off" /></label>
+            <button type="button" id="fileParentDirectory">上级</button>
+            <button type="button" id="refreshRemoteFiles">刷新</button>
+          </div>
+          <div class="file-manager-list" id="remoteFileList" aria-live="polite">
+            <div class="empty-note">连接服务器后显示文件目录</div>
+          </div>
         </div>
         <div class="tool-form tunnel-form" id="tunnelTool" hidden>
           <label>本地端口 <input id="tunnelLocalPort" placeholder="8080" /></label>

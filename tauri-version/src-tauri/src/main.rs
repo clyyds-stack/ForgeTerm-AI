@@ -11,7 +11,7 @@ use ai_settings_store::{
     save_ai_provider_settings, save_local_operations_memory, unprotect_secret,
 };
 use deepseek_client::send_deepseek_request;
-use terminal_session::{TerminalConnectConfig, TerminalSessionManager};
+use terminal_session::{RemoteDirectoryListing, TerminalConnectConfig, TerminalSessionManager};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::State;
@@ -66,6 +66,12 @@ struct DeleteServerProfileRequest {
     index: Option<usize>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteDirectoryListRequest {
+    path: String,
+}
+
 #[tauri::command]
 fn terminal_connect(
     app: tauri::AppHandle,
@@ -109,6 +115,14 @@ fn terminal_resize(
 #[tauri::command]
 fn terminal_disconnect(state: State<'_, Arc<TerminalSessionManager>>) -> Result<(), String> {
     state.disconnect()
+}
+
+#[tauri::command]
+fn remote_directory_list(
+    state: State<'_, Arc<TerminalSessionManager>>,
+    request: RemoteDirectoryListRequest,
+) -> Result<RemoteDirectoryListing, String> {
+    state.list_directory(request.path)
 }
 
 #[tauri::command]
@@ -267,6 +281,7 @@ fn main() {
             terminal_write,
             terminal_resize,
             terminal_disconnect,
+            remote_directory_list,
             terminal_explain,
             terminal_command_suggestion,
             ai_settings_load,
