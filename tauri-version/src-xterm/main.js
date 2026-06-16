@@ -173,6 +173,36 @@ function currentServerTarget() {
   return { host, username };
 }
 
+async function connectWithServerProfile(connection = {}) {
+  const host = connection.host || "";
+  const username = connection.username || "root";
+  const password = connection.password || "";
+
+  setValue("host", host);
+  setValue("serverName", connection.name || connection.alias || host || "");
+  setValue("serverHost", host);
+  setValue("serverUsername", username);
+  setValue("serverPassword", password);
+  setCurrentServerSummary(connection.name || connection.alias || host || "未命名服务器", `${username}@${host || "host"}`);
+
+  if (!password) {
+    setStatus("请输入服务器密码后再连接。", "warning");
+    openServerDrawer();
+    document.querySelector("#serverPassword")?.focus();
+    return;
+  }
+
+  await runtime.connect(
+    {
+      host,
+      port: String(connection.port || 22),
+      username,
+      password
+    },
+    `${username}@${host}`
+  );
+}
+
 function setToolCommand(command) {
   document.querySelector("#toolCommandInput").value = command;
 }
@@ -553,10 +583,11 @@ function renderServerList(connections = []) {
   list.replaceChildren(
     ...filteredConnections.map(({ connection, index }) => {
       const profileKey = serverProfileKey(connection, index);
-      const button = document.createElement("button");
-      button.type = "button";
+      const button = document.createElement("div");
       button.className = "server-list-item";
       button.classList.toggle("is-selected", serverListState.selectedKey === profileKey);
+      button.setAttribute("role", "button");
+      button.setAttribute("tabindex", "0");
       button.setAttribute("aria-current", serverListState.selectedKey === profileKey ? "true" : "false");
 
       const icon = document.createElement("span");
@@ -575,10 +606,20 @@ function renderServerList(connections = []) {
       target.className = "server-list-target";
       target.textContent = `${connection.username || "user"}@${connection.host || "host"}`;
 
-      const signal = document.createElement("span");
-      signal.className = "server-list-signal";
-      signal.setAttribute("aria-hidden", "true");
-      signal.textContent = "≋";
+      const connectButton = document.createElement("button");
+      connectButton.type = "button";
+      connectButton.className = "server-list-connect";
+      connectButton.textContent = "连接";
+      connectButton.setAttribute("aria-label", `连接 ${connection.name || connection.host || "服务器"}`);
+      connectButton.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          await connectWithServerProfile(connection);
+        } catch (error) {
+          setStatus(`连接服务器失败：${error}`, "error");
+        }
+      });
 
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
@@ -597,7 +638,7 @@ function renderServerList(connections = []) {
       });
 
       copy.replaceChildren(name, target);
-      button.replaceChildren(icon, copy, signal, deleteButton);
+      button.replaceChildren(icon, copy, connectButton, deleteButton);
       button.addEventListener("click", () => {
         serverListState.selectedKey = profileKey;
         document.querySelectorAll(".server-list-item").forEach((item) => {
@@ -613,6 +654,11 @@ function renderServerList(connections = []) {
         setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
         openServerDrawer();
         document.querySelector("#serverPassword")?.focus();
+      });
+      button.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        button.click();
       });
       return button;
     })
