@@ -64,6 +64,10 @@ let serverListState = {
   query: "",
   selectedKey: ""
 };
+const remoteTreeState = {
+  expanded: new Set(),
+  loaded: new Map()
+};
 
 function value(id) {
   return document.querySelector(`#${id}`)?.value.trim() || "";
@@ -105,6 +109,8 @@ function setSession(title, subtitle) {
 function setCurrentServerSummary(title = "未连接", target = "连接后显示实时状态") {
   setText("#currentServerName", title);
   setText("#currentServerTarget", target);
+  setText("#fileServerTitle", target === "连接后显示实时状态" ? "未连接服务器" : target);
+  setText("#fileServerSubtitle", target === "连接后显示实时状态" ? "连接后显示服务器文件树" : "Ubuntu - SSH");
 }
 
 function setAiConfigExpanded(expanded) {
@@ -248,6 +254,8 @@ function showToolPanel(kind, options = {}) {
   document.querySelectorAll("#quickCommandTool, #sftpTool, #tunnelTool, #snippetTool").forEach((panel) => {
     panel.hidden = `#${panel.id}` !== config.panel;
   });
+  const toolPanel = document.querySelector("#toolPanel");
+  if (toolPanel) toolPanel.dataset.activeTool = kind;
   setToolCommand(config.command);
   setToolPanelOpen(true);
   if (!options.silent) setStatus(`${config.title} 已打开`, connectionState());
@@ -276,15 +284,6 @@ function joinRemotePath(basePath, name) {
   if (!basePath || basePath === ".") return name;
   if (basePath === "/") return `/${name}`;
   return `${basePath.replace(/\/$/, "")}/${name}`;
-}
-
-function parentRemotePath(path) {
-  const trimmed = (path || ".").trim();
-  if (!trimmed || trimmed === "." || trimmed === "/") return ".";
-  const normalized = trimmed.replace(/\/$/, "");
-  const index = normalized.lastIndexOf("/");
-  if (index <= 0) return ".";
-  return normalized.slice(0, index);
 }
 
 function formatFileSize(size) {
@@ -352,61 +351,109 @@ async function refreshServerMetrics() {
   }
 }
 
-function renderRemoteFiles(listing) {
-  const list = document.querySelector("#remoteFileList");
-  if (!list) return;
-  setValue("remotePathInput", listing.path || ".");
-  const entries = listing.entries || [];
-  if (!entries.length) {
-    list.innerHTML = '<div class="empty-note">目录为空</div>';
-    return;
-  }
-  list.replaceChildren(
-    ...entries.map((entry) => {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "file-row";
-      item.dataset.kind = entry.kind || "file";
-
-      const icon = document.createElement("span");
-      icon.className = "file-icon";
-      icon.textContent = entry.kind === "dir" ? "▸" : "·";
-
-      const name = document.createElement("span");
-      name.className = "file-name";
-      name.textContent = entry.name;
-
-      const meta = document.createElement("span");
-      meta.className = "file-meta";
-      meta.textContent = entry.kind === "dir" ? "目录" : formatFileSize(entry.size);
-
-      item.replaceChildren(icon, name, meta);
-      item.addEventListener("click", async () => {
-        const path = joinRemotePath(value("remotePathInput"), entry.name);
-        if (entry.kind === "dir") {
-          await loadRemoteDirectory(path);
-        } else {
-          setToolCommand(`cat ${quoteShellValue(path)}`);
-        }
-      });
-      return item;
-    })
-  );
+function fileTreeIcon(entry, expanded) {
+  if (entry.kind === "dir") return expanded ? "▾" : "▸";
+  if (entry.kind === "link") return "↪";
+  return "·";
 }
 
-async function loadRemoteDirectory(path = value("remotePathInput") || ".") {
-  const list = document.querySelector("#remoteFileList");
-  if (list) list.innerHTML = '<div class="empty-note">正在读取目录...</div>';
+function createFileTreeRow({ entry, path, depth = 0, expanded = false }) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "file-tree-row";
+  row.dataset.kind = entry.kind || "file";
+  row.style.setProperty("--file-depth", String(depth));
+  row.setAttribute("aria-label", `${entry.kind === "dir" ? "目录" : "文件"} ${entry.name}`);
+  if (entry.kind === "dir") row.setAttribute("aria-expanded", String(expanded));
+
+  const icon = document.createElement("span");
+  icon.className = "file-tree-icon";
+  icon.textContent = fileTreeIcon(entry, expanded);
+
+  const name = document.createElement("span");
+  name.className = "file-tree-name";
+  name.textContent = entry.name;
+
+  const meta = document.createElement("span");
+  meta.className = "file-tree-meta";
+  meta.textContent = entry.kind === "dir" ? "" : formatFileSize(entry.size);
+
+  row.replaceChildren(icon, name, meta);
+  row.addEventListener("click", async () => {
+    if (entry.kind === "dir") {
+      await toggleRemoteDirectory(path);
+      return;
+    }
+    setToolCommand(`cat ${quoteShellValue(path)}`);
+  });
+  return row;
+}
+
+function renderRemoteTree() {
+  const tree = document.querySelector("#remoteFileTree");
+  if (!tree) return;
+  const rootEntries = remoteTreeState.loaded.get("/");
+  if (!rootEntries) {
+    tree.innerHTML = '<div class="empty-note">连接服务器后显示文件目录</div>';
+    return;
+  }
+
+  const rows = [];
+  const rootEntry = { name: "/", kind: "dir", size: 0 };
+  rows.push(createFileTreeRow({ entry: rootEntry, path: "/", depth: 0, expanded: true }));
+
+  const appendEntries = (entries, basePath, depth) => {
+    if (!entries.length) {
+      const empty = document.createElement("div");
+      empty.className = "file-tree-empty";
+      empty.style.setProperty("--file-depth", String(depth));
+      empty.textContent = "目录为空";
+      rows.push(empty);
+      return;
+    }
+    for (const entry of entries) {
+      const path = joinRemotePath(basePath, entry.name);
+      const expanded = remoteTreeState.expanded.has(path);
+      rows.push(createFileTreeRow({ entry, path, depth, expanded }));
+      if (entry.kind === "dir" && expanded && remoteTreeState.loaded.has(path)) {
+        appendEntries(remoteTreeState.loaded.get(path), path, depth + 1);
+      }
+    }
+  };
+
+  appendEntries(rootEntries, "/", 1);
+  tree.replaceChildren(...rows);
+}
+
+async function loadRemoteDirectory(path = "/", options = {}) {
+  const tree = document.querySelector("#remoteFileTree");
+  if (tree && !options.keepTree) tree.innerHTML = '<div class="empty-note">正在读取目录...</div>';
   try {
     const listing = await invokeCommand("remote_directory_list", {
       request: { path }
     });
-    renderRemoteFiles(listing);
+    remoteTreeState.loaded.set(listing.path || path, listing.entries || []);
+    remoteTreeState.expanded.add(listing.path || path);
+    renderRemoteTree();
     setStatus("文件目录已刷新", connectionState());
   } catch (error) {
-    if (list) list.innerHTML = `<div class="empty-note">读取失败：${error}</div>`;
+    if (tree && !options.keepTree) tree.innerHTML = `<div class="empty-note">读取失败：${error}</div>`;
     setStatus(`读取文件目录失败：${error}`, "error");
   }
+}
+
+async function toggleRemoteDirectory(path) {
+  if (remoteTreeState.expanded.has(path)) {
+    if (path !== "/") remoteTreeState.expanded.delete(path);
+    renderRemoteTree();
+    return;
+  }
+  remoteTreeState.expanded.add(path);
+  if (!remoteTreeState.loaded.has(path)) {
+    await loadRemoteDirectory(path, { keepTree: true });
+    return;
+  }
+  renderRemoteTree();
 }
 
 function buildTunnelCommand() {
@@ -711,9 +758,13 @@ runtime = createTerminalWorkspaceRuntime({
     if (isConnected) {
       setCurrentServerSummary("已连接", runtime.currentTarget());
       refreshServerMetrics();
+      loadRemoteDirectory("/");
     } else {
       setCurrentServerSummary();
       updateServerMetrics(null);
+      remoteTreeState.expanded.clear();
+      remoteTreeState.loaded.clear();
+      renderRemoteTree();
     }
   },
   onAiConfigRequired: () => {
@@ -868,10 +919,9 @@ document.querySelectorAll("[data-tool-command]").forEach((button) => {
 });
 
 document.querySelector("#refreshRemoteFiles")?.addEventListener("click", () => {
-  loadRemoteDirectory();
-});
-document.querySelector("#fileParentDirectory")?.addEventListener("click", () => {
-  loadRemoteDirectory(parentRemotePath(value("remotePathInput")));
+  remoteTreeState.expanded.clear();
+  remoteTreeState.loaded.clear();
+  loadRemoteDirectory("/");
 });
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", buildTunnelCommand);
 
@@ -904,7 +954,7 @@ document.querySelectorAll('[data-action="quick-command"], [data-action="open-sft
       }
       if (action === "open-sftp") {
         showToolPanel("sftp");
-        loadRemoteDirectory();
+        loadRemoteDirectory("/");
         return;
       }
       if (action === "open-tunnels") {

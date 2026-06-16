@@ -1271,68 +1271,101 @@ kbd,
   margin-bottom: 10px;
 }
 
-.file-manager-toolbar {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto auto;
-  gap: 8px;
-  align-items: end;
-  margin-bottom: 10px;
+.file-manager-header {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  padding: 8px 12px;
+  background: rgba(41, 46, 66, 0.72);
 }
 
-.file-manager-toolbar button {
-  min-height: 32px;
+.file-server-title {
+  color: var(--tokyo-fg-strong);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.file-server-subtitle {
+  margin-top: 3px;
+  color: var(--tokyo-fg);
+  font-size: 12px;
+}
+
+.file-manager-header button {
+  min-height: 30px;
   border: 1px solid var(--tokyo-bg-hl);
   border-radius: 6px;
   padding: 0 10px;
   color: var(--tokyo-fg);
-  background: var(--tokyo-bg);
+  background: var(--tokyo-selection);
   font-size: 12px;
   font-weight: 800;
 }
 
-.file-manager-list {
-  max-height: 220px;
+.file-manager-tree {
+  height: clamp(280px, 42vh, 560px);
   overflow: auto;
   border: 1px solid var(--tokyo-bg-hl);
-  border-radius: 8px;
-  background: var(--tokyo-bg);
+  border-radius: 0 0 8px 8px;
+  padding: 8px 0 12px;
+  background: #171820;
 }
 
-.file-row {
+.tool-panel[data-active-tool="sftp"] .tool-command-field,
+.tool-panel[data-active-tool="sftp"] .tool-actions {
+  display: none;
+}
+
+.file-tree-row {
   width: 100%;
-  min-height: 32px;
+  min-height: 28px;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  border-bottom: 1px solid rgba(41, 46, 66, 0.7);
-  padding: 0 10px;
+  padding: 0 12px 0 calc(12px + var(--file-depth, 0) * 18px);
+  color: var(--tokyo-fg);
   text-align: left;
 }
 
-.file-row:last-child {
-  border-bottom: 0;
+.file-tree-row:hover {
+  background: rgba(41, 46, 66, 0.72);
 }
 
-.file-row:hover {
-  background: var(--tokyo-bg-hl);
+.file-tree-row[data-kind="dir"] .file-tree-name {
+  color: var(--tokyo-fg-strong);
 }
 
-.file-row[data-kind="dir"] .file-icon,
-.file-row[data-kind="dir"] .file-name {
-  color: var(--tokyo-blue);
+.file-tree-row[data-kind="link"] .file-tree-icon,
+.file-tree-row[data-kind="link"] .file-tree-name {
+  color: var(--tokyo-cyan);
 }
 
-.file-name {
-  overflow: hidden;
+.file-tree-icon {
   color: var(--tokyo-fg);
+  font-size: 14px;
+}
+
+.file-tree-name {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
 }
 
-.file-meta {
+.file-tree-meta,
+.file-tree-empty {
   color: var(--tokyo-comment);
   font-size: 11px;
+}
+
+.file-tree-empty {
+  padding: 4px 12px 4px calc(12px + var(--file-depth, 0) * 18px);
 }
 
 .tool-command-field {

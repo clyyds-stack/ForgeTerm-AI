@@ -80,9 +80,11 @@ test("terminal layout labels file action as file management", () => {
   const html = renderHtml();
 
   assert.equal(html.includes("文件管理"), true);
-  assert.equal(html.includes('id="remotePathInput"'), true);
-  assert.equal(html.includes('id="remoteFileList"'), true);
+  assert.equal(html.includes('id="fileServerTitle"'), true);
+  assert.equal(html.includes('id="remoteFileTree"'), true);
   assert.equal(html.includes('id="refreshRemoteFiles"'), true);
+  assert.equal(html.includes('id="remotePathInput"'), false);
+  assert.equal(html.includes('id="remoteFileList"'), false);
   assert.equal(html.includes("文件传输"), false);
 });
 

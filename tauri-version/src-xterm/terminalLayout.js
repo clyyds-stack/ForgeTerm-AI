@@ -236,12 +236,14 @@ const terminalLayout = `
           <button type="button" data-tool-command="du -xh /var/log 2>/dev/null | sort -h | tail -20">日志占用</button>
         </div>
         <div class="file-manager" id="sftpTool">
-          <div class="file-manager-toolbar">
-            <label>远程路径 <input id="remotePathInput" value="." autocomplete="off" /></label>
-            <button type="button" id="fileParentDirectory">上级</button>
-            <button type="button" id="refreshRemoteFiles">刷新</button>
+          <div class="file-manager-header">
+            <div>
+              <div class="file-server-title" id="fileServerTitle">未连接服务器</div>
+              <div class="file-server-subtitle" id="fileServerSubtitle">连接后显示服务器文件树</div>
+            </div>
+            <button type="button" id="refreshRemoteFiles" aria-label="刷新服务器文件树">刷新</button>
           </div>
-          <div class="file-manager-list" id="remoteFileList" aria-live="polite">
+          <div class="file-manager-tree" id="remoteFileTree" aria-live="polite">
             <div class="empty-note">连接服务器后显示文件目录</div>
           </div>
         </div>
