@@ -378,7 +378,12 @@ function localPathDisplay(path) {
 }
 
 function entryTargetPath(entry, fallbackPath) {
-  return entry.modifiedAt || entry.modified_at || fallbackPath;
+  return entry.path || entry.modifiedAt || entry.modified_at || fallbackPath;
+}
+
+function fileEntryPath(side, basePath, entry) {
+  if (side === "local") return entryTargetPath(entry, basePath);
+  return joinRemotePath(basePath, entry.name);
 }
 
 function sortFileEntries(entries = []) {
@@ -440,7 +445,7 @@ function renderFilePanel(side) {
   }
   const sortedEntries = sortFileEntries(entries);
   const visibleEntries = sortedEntries.slice(0, FILE_RENDER_LIMIT);
-  const rows = visibleEntries.map((entry) => createFileListRow({ side, entry, path: joinRemotePath(basePath, entry.name) }));
+  const rows = visibleEntries.map((entry) => createFileListRow({ side, entry, path: fileEntryPath(side, basePath, entry) }));
   if (sortedEntries.length > FILE_RENDER_LIMIT) {
     const note = document.createElement("div");
     note.className = "file-list-limit-note";

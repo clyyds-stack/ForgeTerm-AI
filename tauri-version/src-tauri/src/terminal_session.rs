@@ -49,6 +49,8 @@ pub struct RemoteDirectoryEntry {
     pub kind: String,
     pub size: u64,
     pub modified_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -447,6 +449,7 @@ fn parse_directory_entries(output: &str) -> Vec<RemoteDirectoryEntry> {
             kind: kind.to_string(),
             size: size.parse().unwrap_or(0),
             modified_at: modified_at.to_string(),
+            path: None,
         });
     }
     entries.sort_by(|left, right| {

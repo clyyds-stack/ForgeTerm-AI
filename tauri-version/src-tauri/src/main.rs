@@ -183,6 +183,7 @@ fn local_directory_list(request: LocalDirectoryListRequest) -> Result<RemoteDire
                 kind: kind.to_string(),
                 size: metadata.len(),
                 modified_at,
+                path: Some(entry.path().to_string_lossy().to_string()),
             })
         })
         .collect();
@@ -238,7 +239,8 @@ fn local_shortcut_entry(
         name: name.to_string(),
         kind: "dir".to_string(),
         size: 0,
-        modified_at: path.to_string_lossy().to_string(),
+        modified_at: String::new(),
+        path: Some(path.to_string_lossy().to_string()),
     }
 }
 
@@ -462,4 +464,22 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_directory_entries_include_real_navigation_paths() {
+        let listing = local_directory_list(LocalDirectoryListRequest {
+            path: ".".to_string(),
+        })
+        .expect("local directory should load");
+
+        assert!(
+            listing.entries.iter().all(|entry| entry.path.is_some()),
+            "local file manager entries need explicit paths for Windows navigation"
+        );
+    }
 }
