@@ -235,7 +235,7 @@ pub struct RecentConnection {
     pub host: String,
     pub port: u16,
     pub username: String,
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub password: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_password: Option<String>,
@@ -342,6 +342,14 @@ impl LocalOperationsMemory {
 
     pub fn to_json(&self) -> Result<String, String> {
         serde_json::to_string_pretty(self).map_err(|error| error.to_string())
+    }
+
+    pub fn to_storage_json(&self) -> Result<String, String> {
+        let mut memory = self.clone();
+        for connection in &mut memory.recent_connections {
+            connection.password.clear();
+        }
+        serde_json::to_string_pretty(&memory).map_err(|error| error.to_string())
     }
 
     pub fn from_json(json: &str) -> Result<Self, String> {
@@ -1342,7 +1350,7 @@ mod tests {
     }
 
     #[test]
-    fn local_operations_memory_records_recent_connections_without_secrets() {
+    fn local_operations_memory_records_recent_connections_without_plaintext_passwords_in_storage_json() {
         let mut memory = LocalOperationsMemory::default();
 
         memory.record_recent_connection(RecentConnectionInput {
@@ -1364,10 +1372,32 @@ mod tests {
         assert_eq!(connection.port, 22);
         assert_eq!(connection.username, "root");
         assert_eq!(connection.last_connected_at, "2026-06-16T01:50:00Z");
-        let json = memory.to_json().expect("memory should serialize");
+        let json = memory.to_storage_json().expect("memory should serialize");
         assert!(!json.contains("secret-password"));
         assert!(!json.contains("id_rsa"));
         assert!(!json.contains("jump@10.0.0.1"));
+    }
+
+    #[test]
+    fn local_operations_memory_can_return_hydrated_password_without_storing_plaintext() {
+        let mut memory = LocalOperationsMemory::default();
+        memory.recent_connections.push(RecentConnection {
+            name: "production-gateway".to_string(),
+            host: "10.0.0.12".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: "secret-password".to_string(),
+            protected_password: Some("encrypted-password".to_string()),
+            last_connected_at: "2026-06-16T01:50:00Z".to_string(),
+        });
+
+        let view_json = memory.to_json().expect("view json should serialize");
+        assert!(view_json.contains("secret-password"));
+        let storage_json = memory
+            .to_storage_json()
+            .expect("storage json should serialize");
+        assert!(!storage_json.contains("secret-password"));
+        assert!(storage_json.contains("encrypted-password"));
     }
 
     #[test]

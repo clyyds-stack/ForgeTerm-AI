@@ -48,7 +48,7 @@ fn save_local_operations_memory_to_path(
     path: std::path::PathBuf,
     memory: &LocalOperationsMemory,
 ) -> Result<(), String> {
-    let json = memory.to_json()?;
+    let json = memory.to_storage_json()?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
