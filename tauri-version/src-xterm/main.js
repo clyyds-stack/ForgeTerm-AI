@@ -70,7 +70,8 @@ function value(id) {
 }
 
 function setValue(id, nextValue) {
-  document.querySelector(`#${id}`).value = nextValue;
+  const element = document.querySelector(`#${id}`);
+  if (element) element.value = nextValue;
 }
 
 function setText(selector, nextValue) {
@@ -178,7 +179,6 @@ async function connectWithServerProfile(connection = {}) {
   const username = connection.username || "root";
   const password = connection.password || "";
 
-  setValue("host", host);
   setValue("serverName", connection.name || connection.alias || host || "");
   setValue("serverHost", host);
   setValue("serverUsername", username);
@@ -645,7 +645,6 @@ function renderServerList(connections = []) {
           item.classList.toggle("is-selected", item === button);
           item.setAttribute("aria-current", item === button ? "true" : "false");
         });
-        setValue("host", connection.host);
         setValue("serverName", connection.name || connection.alias || connection.host || "");
         setValue("serverHost", connection.host || "");
         setValue("serverUsername", connection.username || "");

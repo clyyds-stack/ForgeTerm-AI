@@ -92,3 +92,9 @@ test("terminal layout includes sidebar server metrics", () => {
   assert.equal(html.includes('role="progressbar"'), true);
   assert.equal(html.includes('aria-valuemax="100"'), true);
 });
+
+test("terminal layout does not depend on legacy host input", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('id="host"'), false);
+});
