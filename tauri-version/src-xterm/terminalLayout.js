@@ -19,7 +19,6 @@ const terminalLayout = `
       <button class="window-control" id="toggleSidebar" type="button" title="服务器列表" aria-label="展开或收起服务器列表" aria-controls="sidebar" aria-expanded="true">☰</button>
       <button class="window-control" id="openAi" type="button" aria-controls="aiPanel" aria-expanded="false">AI</button>
       <button class="window-control" id="clear" type="button">清屏</button>
-      <button class="window-control" id="copyStatus" type="button">状态</button>
       <button class="window-control" id="minimizeWindow" type="button" aria-label="最小化">−</button>
       <button class="window-control" id="maximizeWindow" type="button" aria-label="最大化或还原">□</button>
       <button class="window-control danger" id="closeWindow" type="button" aria-label="关闭">×</button>
@@ -143,7 +142,6 @@ const terminalLayout = `
         <span class="session-rail-bars"><i></i><i></i><i></i></span>
         <span>0</span>
       </div>
-      <button class="session-new" type="button" data-action="new-session" aria-label="新建会话">+ 新建</button>
       <span class="input-mode-indicator" title="中文输入走 AI，非中文直接发送 SSH">智能输入</span>
     </nav>
 
@@ -195,14 +193,6 @@ const terminalLayout = `
             <div class="tool-panel-subtitle" id="toolPanelSubtitle">浏览当前 SSH 服务器文件目录</div>
           </div>
           <button class="icon-button dark" id="closeToolPanel" type="button" aria-label="关闭工具面板">×</button>
-        </div>
-        <div class="tool-grid" id="quickCommandTool" hidden>
-          <button type="button" data-tool-command="uptime">负载</button>
-          <button type="button" data-tool-command="free -h">内存</button>
-          <button type="button" data-tool-command="df -h">磁盘</button>
-          <button type="button" data-tool-command="systemctl --failed --no-pager">失败服务</button>
-          <button type="button" data-tool-command="journalctl -xe --no-pager | tail -80">最近错误</button>
-          <button type="button" data-tool-command="ss -lntp">监听端口</button>
         </div>
         <div class="file-manager" id="sftpTool">
           <div class="finalshell-file-tabs" role="tablist" aria-label="文件工具">

@@ -877,8 +877,7 @@ kbd,
   background: var(--tokyo-green);
 }
 
-.session-tab,
-.session-new {
+.session-tab {
   height: 30px;
   min-width: 124px;
   max-width: 220px;
@@ -900,18 +899,13 @@ kbd,
   box-shadow: inset 0 -2px 0 var(--tokyo-blue);
 }
 
-.session-tab:hover,
-.session-new:hover {
+.session-tab:hover {
   color: var(--tokyo-fg);
   background: var(--tokyo-bg-hl);
 }
 
 .tab-status.connected {
   color: var(--tokyo-green);
-}
-
-.session-new {
-  min-width: auto;
 }
 
 .input-mode-indicator {
@@ -1218,20 +1212,11 @@ kbd,
   font-size: 11px;
 }
 
-.tool-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.tool-grid[hidden],
 .tool-form[hidden],
 .file-manager[hidden] {
   display: none;
 }
 
-.tool-grid button,
 .tool-form button,
 .tool-actions button {
   min-height: 32px;
@@ -1244,7 +1229,6 @@ kbd,
   font-weight: 800;
 }
 
-.tool-grid button:hover,
 .tool-form button:hover,
 .tool-actions button:hover {
   border-color: var(--tokyo-selection);
@@ -1267,19 +1251,6 @@ kbd,
   margin-bottom: 10px;
 }
 
-.file-manager-header {
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid var(--tokyo-bg-hl);
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  padding: 6px 10px;
-  background: rgba(41, 46, 66, 0.72);
-}
-
 .file-server-title {
   color: var(--tokyo-fg-strong);
   font-size: 13px;
@@ -1299,7 +1270,6 @@ kbd,
   justify-content: flex-end;
 }
 
-.file-manager-header button,
 .file-pane-toolbar button {
   min-height: 30px;
   border: 1px solid var(--tokyo-bg-hl);
@@ -1417,16 +1387,6 @@ kbd,
   min-height: 0;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
-}
-
-.remote-path-bar {
-  display: grid;
-  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  border-bottom: 1px solid var(--tokyo-bg-hl);
-  padding: 6px 10px;
-  background: rgba(41, 46, 66, 0.46);
 }
 
 .file-path-field {

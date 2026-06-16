@@ -609,12 +609,6 @@ document.querySelector("#clear").addEventListener("click", () => {
   runtime.clearOutput();
 });
 
-document.querySelector("#copyStatus").addEventListener("click", () => {
-  const status = runtime.isConnected() ? `\u5df2\u8fde\u63a5\uff1a${runtime.currentTarget()}` : "\u672a\u8fde\u63a5";
-  setStatus(status, connectionState());
-  focusTerminal();
-});
-
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-shell"));
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-left"));
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-drag-region"));
@@ -653,13 +647,6 @@ document.querySelector("#closeToolPanel")?.addEventListener("click", () => {
   focusTerminal();
 });
 
-document.querySelectorAll("[data-tool-command]").forEach((button) => {
-  button.addEventListener("click", (event) => {
-    toolPanelView.setCommand(event.currentTarget.dataset.toolCommand || "");
-    document.querySelector("#toolCommandInput")?.focus();
-  });
-});
-
 fileManager.bindEvents();
 toolPanelView.bindClose();
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", toolPanelView.buildTunnelCommand);
@@ -674,23 +661,13 @@ document.querySelector("#executeToolCommand")?.addEventListener("click", async (
   if (await runtime.runCommand(command)) toolPanelView.setOpen(false);
 });
 
-window.addEventListener("keydown", (event) => {
-  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
-  event.preventDefault();
-  showToolPanel("quick");
-});
-
-document.querySelectorAll('[data-action="quick-command"], [data-action="open-sftp"], [data-action="open-tunnels"]').forEach((button) => {
+document.querySelectorAll('[data-action="open-sftp"], [data-action="open-tunnels"]').forEach((button) => {
   button.addEventListener(
     "click",
     (event) => {
       const action = event.currentTarget.dataset.action;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (action === "quick-command") {
-        toolPanelView.show("quick");
-        return;
-      }
       if (action === "open-sftp") {
         toolPanelView.show("sftp");
         fileManager.loadRemoteDirectory("/");
@@ -719,34 +696,11 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
 
 fileManager.loadLocalDirectory(fileManager.state.localPath);
 
-function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {
-  openAiPanel();
-  updateAiContextPanel({
-    analysis: `${featureName} 功能入口已响应。`,
-    recovery
-  });
-  setStatus(`${featureName} 功能入口已响应`, connectionState());
-  focusTerminal();
-}
-
 document.querySelectorAll("[data-action]").forEach((button) => {
   button.addEventListener("click", (event) => {
     const action = event.currentTarget.dataset.action;
-    if (action === "add-server" || action === "new-session") {
+    if (action === "add-server") {
       prepareNewServer();
-      return;
-    }
-    if (action === "quick-command") {
-      setStatus("请在终端输入命令或中文运维请求。", connectionState());
-      focusTerminal();
-      return;
-    }
-    if (action === "open-sftp") {
-      showFeatureNotice("文件管理", "文件管理已展开。当前可浏览远程目录，并生成上传、下载、同步命令。");
-      return;
-    }
-    if (action === "open-tunnels") {
-      showFeatureNotice("隧道", "隧道入口已响应。后续可接入本地转发、远程转发和动态代理配置。");
       return;
     }
     if (action === "refresh-status") {

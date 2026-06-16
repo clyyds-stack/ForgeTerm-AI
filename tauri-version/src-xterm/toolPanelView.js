@@ -12,12 +12,6 @@ export function createToolPanelView({ value, setStatus, connectionState, current
 
   function show(kind, options = {}) {
     const tools = {
-      quick: {
-        title: "快速命令",
-        subtitle: "选择常用诊断命令，填入或直接执行",
-        panel: "#quickCommandTool",
-        command: "uptime"
-      },
       sftp: {
         title: "文件管理",
         subtitle: "浏览当前 SSH 服务器文件目录",
@@ -35,7 +29,7 @@ export function createToolPanelView({ value, setStatus, connectionState, current
     if (!config) return;
     document.querySelector("#toolPanelTitle").textContent = config.title;
     document.querySelector("#toolPanelSubtitle").textContent = config.subtitle;
-    document.querySelectorAll("#quickCommandTool, #sftpTool, #tunnelTool").forEach((panel) => {
+    document.querySelectorAll("#sftpTool, #tunnelTool").forEach((panel) => {
       panel.hidden = `#${panel.id}` !== config.panel;
     });
     const toolPanel = document.querySelector("#toolPanel");
