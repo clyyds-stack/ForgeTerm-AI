@@ -216,11 +216,11 @@ const terminalLayout = `
       <details class="dock-panel">
         <summary><span>⌃</span><span>文件管理</span><span class="dock-spacer"></span><button type="button" data-action="open-sftp">↗</button></summary>
       </details>
-      <section class="tool-panel" id="toolPanel" hidden>
+      <section class="tool-panel" id="toolPanel">
         <div class="tool-panel-header">
           <div>
-            <div class="context-label" id="toolPanelTitle">工具</div>
-            <div class="tool-panel-subtitle" id="toolPanelSubtitle">生成一条可执行命令</div>
+            <div class="context-label" id="toolPanelTitle">文件管理</div>
+            <div class="tool-panel-subtitle" id="toolPanelSubtitle">浏览当前 SSH 服务器文件目录</div>
           </div>
           <button class="icon-button dark" id="closeToolPanel" type="button" aria-label="关闭工具面板">×</button>
         </div>
@@ -238,7 +238,7 @@ const terminalLayout = `
           <button type="button" data-tool-command="docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'">Docker 列表</button>
           <button type="button" data-tool-command="du -xh /var/log 2>/dev/null | sort -h | tail -20">日志占用</button>
         </div>
-        <div class="file-manager" id="sftpTool" hidden>
+        <div class="file-manager" id="sftpTool">
           <div class="file-manager-toolbar">
             <label>远程路径 <input id="remotePathInput" value="." autocomplete="off" /></label>
             <button type="button" id="fileParentDirectory">上级</button>

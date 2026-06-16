@@ -67,6 +67,14 @@ test("terminal layout includes actionable operation tools", () => {
   assert.equal(html.includes('id="executeToolCommand"'), true);
 });
 
+test("terminal layout opens file manager by default", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('<section class="tool-panel" id="toolPanel">'), true);
+  assert.equal(html.includes('<div class="file-manager" id="sftpTool">'), true);
+  assert.equal(html.includes('<div class="context-label" id="toolPanelTitle">文件管理</div>'), true);
+});
+
 test("terminal layout labels file action as file management", () => {
   const html = renderHtml();
 

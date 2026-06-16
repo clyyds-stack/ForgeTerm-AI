@@ -214,7 +214,7 @@ function setToolPanelOpen(open) {
   setTimeout(fitTerminal, 80);
 }
 
-function showToolPanel(kind) {
+function showToolPanel(kind, options = {}) {
   const tools = {
     quick: {
       title: "快速命令",
@@ -250,7 +250,7 @@ function showToolPanel(kind) {
   });
   setToolCommand(config.command);
   setToolPanelOpen(true);
-  setStatus(`${config.title} 已打开`, connectionState());
+  if (!options.silent) setStatus(`${config.title} 已打开`, connectionState());
 }
 
 function quoteShellValue(value) {
@@ -929,6 +929,8 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
     true
   );
 });
+
+showToolPanel("sftp", { silent: true });
 
 function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {
   openAiPanel();
