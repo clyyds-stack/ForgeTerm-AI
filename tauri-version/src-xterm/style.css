@@ -253,8 +253,8 @@ select:focus-visible {
 }
 
 .server-add-button {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
   border-radius: 5px;
@@ -319,8 +319,8 @@ select:focus-visible {
 }
 
 .group-add-button {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
   border-radius: 5px;
@@ -442,8 +442,9 @@ select:focus-visible {
 }
 
 .server-list-item {
+  appearance: none;
   min-height: 48px;
-  grid-template-columns: 40px minmax(0, 1fr) 18px 22px;
+  grid-template-columns: 40px minmax(0, 1fr) 18px 30px;
   gap: 8px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -493,8 +494,8 @@ select:focus-visible {
 }
 
 .server-list-delete {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
   border: 1px solid transparent;
@@ -533,7 +534,7 @@ select:focus-visible {
 .current-server-target {
   overflow: hidden;
   color: var(--tokyo-comment);
-  font-size: 10px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -578,7 +579,7 @@ select:focus-visible {
 }
 
 .metric-bar {
-  height: 6px;
+  height: 8px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--tokyo-bg-dark);

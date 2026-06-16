@@ -76,15 +76,15 @@ const terminalLayout = `
         <div class="server-metrics" id="serverMetrics">
           <div class="metric-row">
             <div class="metric-top"><span>CPU</span><strong id="metricCpu">--%</strong></div>
-            <div class="metric-bar"><span id="metricCpuBar"></span></div>
+            <div class="metric-bar" role="progressbar" aria-label="CPU 使用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="metricCpuBar"></span></div>
           </div>
           <div class="metric-row">
             <div class="metric-top"><span>内存</span><strong id="metricMemory">--</strong></div>
-            <div class="metric-bar"><span id="metricMemoryBar"></span></div>
+            <div class="metric-bar" role="progressbar" aria-label="内存使用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="metricMemoryBar"></span></div>
           </div>
           <div class="metric-row">
             <div class="metric-top"><span>磁盘</span><strong id="metricDisk">--</strong></div>
-            <div class="metric-bar"><span id="metricDiskBar"></span></div>
+            <div class="metric-bar" role="progressbar" aria-label="磁盘使用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="metricDiskBar"></span></div>
           </div>
           <div class="metric-network">
             <div><span>上行</span><strong id="metricTx">-- KB/s</strong></div>

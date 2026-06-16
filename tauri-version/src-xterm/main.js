@@ -80,7 +80,11 @@ function setText(selector, nextValue) {
 
 function setMetricBar(selector, percent) {
   const element = document.querySelector(selector);
-  if (element) element.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  if (!element) return;
+  const value = Math.round(Math.max(0, Math.min(100, percent)));
+  element.style.width = `${value}%`;
+  const progress = element.closest(".metric-bar");
+  progress?.setAttribute("aria-valuenow", String(value));
 }
 
 function connectionState() {
@@ -549,11 +553,11 @@ function renderServerList(connections = []) {
   list.replaceChildren(
     ...filteredConnections.map(({ connection, index }) => {
       const profileKey = serverProfileKey(connection, index);
-      const button = document.createElement("div");
+      const button = document.createElement("button");
+      button.type = "button";
       button.className = "server-list-item";
       button.classList.toggle("is-selected", serverListState.selectedKey === profileKey);
-      button.setAttribute("role", "button");
-      button.setAttribute("tabindex", "0");
+      button.setAttribute("aria-current", serverListState.selectedKey === profileKey ? "true" : "false");
 
       const icon = document.createElement("span");
       icon.className = "server-list-icon";
@@ -598,6 +602,7 @@ function renderServerList(connections = []) {
         serverListState.selectedKey = profileKey;
         document.querySelectorAll(".server-list-item").forEach((item) => {
           item.classList.toggle("is-selected", item === button);
+          item.setAttribute("aria-current", item === button ? "true" : "false");
         });
         setValue("host", connection.host);
         setValue("serverName", connection.name || connection.alias || connection.host || "");
@@ -608,11 +613,6 @@ function renderServerList(connections = []) {
         setStatus("已填入服务器信息，密码不会自动填充。", connectionState());
         openServerDrawer();
         document.querySelector("#serverPassword")?.focus();
-      });
-      button.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        button.click();
       });
       return button;
     })

@@ -89,4 +89,6 @@ test("terminal layout includes sidebar server metrics", () => {
   assert.equal(html.includes('id="metricDiskBar"'), true);
   assert.equal(html.includes('id="metricTx"'), true);
   assert.equal(html.includes('id="metricRx"'), true);
+  assert.equal(html.includes('role="progressbar"'), true);
+  assert.equal(html.includes('aria-valuemax="100"'), true);
 });
