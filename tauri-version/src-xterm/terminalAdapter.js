@@ -79,6 +79,20 @@ async function previewInvokeCommand(command, args = {}) {
     };
   }
 
+  if (command === "server_metrics_current") {
+    return {
+      cpuUsagePercent: "23.4",
+      cpuCores: "4",
+      memoryUsedGib: "1.8",
+      memoryTotalGib: "7.8",
+      diskUsedGib: "18.0",
+      diskTotalGib: "80.0",
+      load1: "0.42",
+      networkRxKibPerSec: "128.5",
+      networkTxKibPerSec: "42.2"
+    };
+  }
+
   if (command === "ai_suggestion_history_record") {
     return {
       recentConnections: [],

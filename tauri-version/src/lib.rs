@@ -556,7 +556,8 @@ fn extract_json_object(content: &str) -> Option<&str> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ServerMetrics {
     pub cpu_usage_percent: String,
     pub cpu_cores: String,
@@ -565,6 +566,8 @@ pub struct ServerMetrics {
     pub disk_used_gib: String,
     pub disk_total_gib: String,
     pub load1: String,
+    pub network_rx_kib_per_sec: String,
+    pub network_tx_kib_per_sec: String,
 }
 
 impl ServerMetrics {
@@ -584,6 +587,8 @@ impl ServerMetrics {
             disk_used_gib: required_metric(&values, "disk_used_gib")?,
             disk_total_gib: required_metric(&values, "disk_total_gib")?,
             load1: required_metric(&values, "load1")?,
+            network_rx_kib_per_sec: required_metric(&values, "net_rx_kib_s")?,
+            network_tx_kib_per_sec: required_metric(&values, "net_tx_kib_s")?,
         })
     }
 }
@@ -592,16 +597,20 @@ pub fn server_metrics_collection_command() -> &'static str {
     "cores=$(nproc 2>/dev/null || echo 1); \
 read cpu user nice system idle iowait irq softirq steal guest guest_nice < /proc/stat; \
 total1=$((user+nice+system+idle+iowait+irq+softirq+steal)); idle1=$((idle+iowait)); \
+net1=$(awk -F'[: ]+' 'NR>2 && $2!=\"lo\" {rx+=$3; tx+=$11} END {printf \"%s %s\", rx+0, tx+0}' /proc/net/dev); set -- $net1; rx1=$1; tx1=$2; \
 sleep 1; \
 read cpu user nice system idle iowait irq softirq steal guest guest_nice < /proc/stat; \
 total2=$((user+nice+system+idle+iowait+irq+softirq+steal)); idle2=$((idle+iowait)); \
+net2=$(awk -F'[: ]+' 'NR>2 && $2!=\"lo\" {rx+=$3; tx+=$11} END {printf \"%s %s\", rx+0, tx+0}' /proc/net/dev); set -- $net2; rx2=$1; tx2=$2; \
 cpu_usage=$(awk -v t1=$total1 -v t2=$total2 -v i1=$idle1 -v i2=$idle2 'BEGIN { if (t2==t1) print \"0.00\"; else printf \"%.2f\", (1-((i2-i1)/(t2-t1)))*100 }'); \
+net_rx=$(awk -v a=$rx1 -v b=$rx2 'BEGIN { printf \"%.2f\", (b-a)/1024 }'); \
+net_tx=$(awk -v a=$tx1 -v b=$tx2 'BEGIN { printf \"%.2f\", (b-a)/1024 }'); \
 mem_used=$(free -m | awk '/Mem:/ { printf \"%.2f\", ($3/1024) }'); \
 mem_total=$(free -m | awk '/Mem:/ { printf \"%.2f\", ($2/1024) }'); \
 disk_used=$(df -BG / | awk 'NR==2 { gsub(\"G\", \"\", $3); printf \"%.2f\", $3 }'); \
 disk_total=$(df -BG / | awk 'NR==2 { gsub(\"G\", \"\", $2); printf \"%.2f\", $2 }'); \
 load1=$(awk '{print $1}' /proc/loadavg); \
-echo cpu_usage=$cpu_usage; echo cpu_cores=$cores; echo mem_used_gib=$mem_used; echo mem_total_gib=$mem_total; echo disk_used_gib=$disk_used; echo disk_total_gib=$disk_total; echo load1=$load1"
+echo cpu_usage=$cpu_usage; echo cpu_cores=$cores; echo mem_used_gib=$mem_used; echo mem_total_gib=$mem_total; echo disk_used_gib=$disk_used; echo disk_total_gib=$disk_total; echo load1=$load1; echo net_rx_kib_s=$net_rx; echo net_tx_kib_s=$net_tx"
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

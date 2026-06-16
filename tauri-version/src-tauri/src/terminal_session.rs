@@ -247,6 +247,16 @@ impl TerminalSessionManager {
         })
     }
 
+    pub fn run_capture_command(&self, command: &str, timeout: Duration) -> Result<String, String> {
+        let config = self
+            .current_config
+            .lock()
+            .map_err(|_| "config lock poisoned")?
+            .clone()
+            .ok_or_else(|| "请先连接服务器".to_string())?;
+        run_ssh_capture(&config, command, timeout)
+    }
+
     fn clear_existing_session(&self) {
         if let Ok(mut writer) = self.writer.lock() {
             if let Some(writer) = writer.as_mut() {

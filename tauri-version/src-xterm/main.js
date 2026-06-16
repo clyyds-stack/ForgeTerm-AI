@@ -73,6 +73,11 @@ function setText(selector, nextValue) {
   if (element) element.textContent = nextValue;
 }
 
+function setMetricBar(selector, percent) {
+  const element = document.querySelector(selector);
+  if (element) element.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+}
+
 function connectionState() {
   return runtime?.currentConnectionState() || "idle";
 }
@@ -243,6 +248,64 @@ function formatFileSize(size) {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function toNumber(value) {
+  const number = Number.parseFloat(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function formatRate(kibPerSecond) {
+  const value = toNumber(kibPerSecond);
+  if (value >= 1024) return `${(value / 1024).toFixed(1)} MB/s`;
+  return `${value.toFixed(1)} KB/s`;
+}
+
+function updateServerMetrics(metrics = null) {
+  if (!metrics) {
+    setText("#metricCpu", "--%");
+    setText("#metricMemory", "--");
+    setText("#metricDisk", "--");
+    setText("#metricTx", "-- KB/s");
+    setText("#metricRx", "-- KB/s");
+    setMetricBar("#metricCpuBar", 0);
+    setMetricBar("#metricMemoryBar", 0);
+    setMetricBar("#metricDiskBar", 0);
+    return;
+  }
+
+  const cpu = toNumber(metrics.cpuUsagePercent);
+  const memoryUsed = toNumber(metrics.memoryUsedGib);
+  const memoryTotal = toNumber(metrics.memoryTotalGib);
+  const diskUsed = toNumber(metrics.diskUsedGib);
+  const diskTotal = toNumber(metrics.diskTotalGib);
+  const memoryPercent = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0;
+  const diskPercent = diskTotal > 0 ? (diskUsed / diskTotal) * 100 : 0;
+
+  setText("#metricCpu", `${cpu.toFixed(0)}%`);
+  setText("#metricMemory", `${memoryPercent.toFixed(0)}%`);
+  setText("#metricDisk", `${diskPercent.toFixed(0)}%`);
+  setText("#metricTx", formatRate(metrics.networkTxKibPerSec));
+  setText("#metricRx", formatRate(metrics.networkRxKibPerSec));
+  setMetricBar("#metricCpuBar", cpu);
+  setMetricBar("#metricMemoryBar", memoryPercent);
+  setMetricBar("#metricDiskBar", diskPercent);
+}
+
+async function refreshServerMetrics() {
+  if (!runtime?.isConnected()) {
+    updateServerMetrics(null);
+    setStatus("未连接，无法读取服务器状态", "warning");
+    return;
+  }
+  setStatus("正在读取服务器状态...", "connecting");
+  try {
+    const metrics = await invokeCommand("server_metrics_current");
+    updateServerMetrics(metrics);
+    setStatus("服务器状态已刷新", connectionState());
+  } catch (error) {
+    setStatus(`读取服务器状态失败：${error}`, "error");
+  }
 }
 
 function renderRemoteFiles(listing) {
@@ -563,7 +626,14 @@ runtime = createTerminalWorkspaceRuntime({
   onServerActiveCount: (count) => setText("#serverActiveCount", count),
   onRecentConnections: renderServerList,
   onAiContext: updateAiContextPanel,
-  onConnectionChange: setConnectionControls,
+  onConnectionChange: (isConnected) => {
+    setConnectionControls(isConnected);
+    if (isConnected) {
+      refreshServerMetrics();
+    } else {
+      updateServerMetrics(null);
+    }
+  },
   onAiConfigRequired: () => {
     setAiConfigExpanded(true);
     focusAiKeyInput();
@@ -756,6 +826,18 @@ document.querySelectorAll('[data-action="quick-command"], [data-action="open-sft
         return;
       }
       showToolPanel("snippets");
+    },
+    true
+  );
+});
+
+document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => {
+  button.addEventListener(
+    "click",
+    (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      refreshServerMetrics();
     },
     true
   );

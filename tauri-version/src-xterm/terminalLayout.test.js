@@ -76,3 +76,14 @@ test("terminal layout labels file action as file management", () => {
   assert.equal(html.includes('id="refreshRemoteFiles"'), true);
   assert.equal(html.includes("文件传输"), false);
 });
+
+test("terminal layout includes sidebar server metrics", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('id="serverMetrics"'), true);
+  assert.equal(html.includes('id="metricCpuBar"'), true);
+  assert.equal(html.includes('id="metricMemoryBar"'), true);
+  assert.equal(html.includes('id="metricDiskBar"'), true);
+  assert.equal(html.includes('id="metricTx"'), true);
+  assert.equal(html.includes('id="metricRx"'), true);
+});

@@ -3,7 +3,8 @@
 use ai_operations_assistant::{
     build_deepseek_terminal_agent_request, build_deepseek_terminal_explain_request,
     parse_deepseek_command_suggestion_response, parse_deepseek_terminal_explain_response,
-    AiCommandSuggestionView, AiSuggestionHistoryInput, LocalOperationsMemory,
+    server_metrics_collection_command, AiCommandSuggestionView, AiSuggestionHistoryInput,
+    LocalOperationsMemory, ServerMetrics,
     RecentConnectionInput, TerminalAgentContext,
 };
 use ai_settings_store::{
@@ -14,6 +15,7 @@ use deepseek_client::send_deepseek_request;
 use terminal_session::{RemoteDirectoryListing, TerminalConnectConfig, TerminalSessionManager};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::State;
 
 mod ai_settings_store;
@@ -123,6 +125,14 @@ fn remote_directory_list(
     request: RemoteDirectoryListRequest,
 ) -> Result<RemoteDirectoryListing, String> {
     state.list_directory(request.path)
+}
+
+#[tauri::command]
+fn server_metrics_current(
+    state: State<'_, Arc<TerminalSessionManager>>,
+) -> Result<ServerMetrics, String> {
+    let output = state.run_capture_command(server_metrics_collection_command(), Duration::from_secs(15))?;
+    ServerMetrics::parse(&output)
 }
 
 #[tauri::command]
@@ -282,6 +292,7 @@ fn main() {
             terminal_resize,
             terminal_disconnect,
             remote_directory_list,
+            server_metrics_current,
             terminal_explain,
             terminal_command_suggestion,
             ai_settings_load,

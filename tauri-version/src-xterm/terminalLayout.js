@@ -56,6 +56,32 @@ const terminalLayout = `
             <div class="empty-note">暂无服务器</div>
           </div>
         </section>
+        <section class="server-status-panel" aria-labelledby="serverStatusTitle">
+          <div class="group-heading">
+            <span>◉</span>
+            <span id="serverStatusTitle">服务器状态</span>
+            <span class="group-spacer"></span>
+            <button class="group-add-button" type="button" data-action="refresh-status" aria-label="刷新服务器状态" title="刷新服务器状态">⟳</button>
+          </div>
+          <div class="server-metrics" id="serverMetrics">
+            <div class="metric-row">
+              <div class="metric-top"><span>CPU</span><strong id="metricCpu">--%</strong></div>
+              <div class="metric-bar"><span id="metricCpuBar"></span></div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-top"><span>内存</span><strong id="metricMemory">--</strong></div>
+              <div class="metric-bar"><span id="metricMemoryBar"></span></div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-top"><span>磁盘</span><strong id="metricDisk">--</strong></div>
+              <div class="metric-bar"><span id="metricDiskBar"></span></div>
+            </div>
+            <div class="metric-network">
+              <div><span>上行</span><strong id="metricTx">-- KB/s</strong></div>
+              <div><span>下行</span><strong id="metricRx">-- KB/s</strong></div>
+            </div>
+          </div>
+        </section>
       </div>
 
     </div>

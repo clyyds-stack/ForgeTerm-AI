@@ -278,6 +278,10 @@ select:focus-visible {
   margin-bottom: 8px;
 }
 
+.server-status-panel {
+  margin-top: 10px;
+}
+
 .group-heading {
   width: 100%;
   min-height: 28px;
@@ -481,6 +485,60 @@ select:focus-visible {
   color: var(--tokyo-comment);
   background: rgba(22, 22, 30, 0.58);
   font-size: 12px;
+}
+
+.server-metrics {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(22, 22, 30, 0.58);
+}
+
+.metric-row {
+  display: grid;
+  gap: 6px;
+}
+
+.metric-top,
+.metric-network div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--tokyo-comment);
+  font-size: 11px;
+}
+
+.metric-top strong,
+.metric-network strong {
+  color: var(--tokyo-fg-strong);
+  font-size: 11px;
+}
+
+.metric-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tokyo-bg-dark);
+}
+
+.metric-bar span {
+  width: 0;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--tokyo-blue), var(--tokyo-green));
+  transition: width 220ms ease;
+}
+
+.metric-network {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  border-top: 1px solid var(--tokyo-bg-hl);
+  padding-top: 8px;
 }
 
 .connection-form,
