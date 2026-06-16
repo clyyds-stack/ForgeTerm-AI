@@ -57,6 +57,14 @@ struct SaveServerProfileRequest {
     password: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteServerProfileRequest {
+    host: String,
+    port: u16,
+    username: String,
+}
+
 #[tauri::command]
 fn terminal_connect(
     app: tauri::AppHandle,
@@ -204,6 +212,28 @@ fn server_profile_save(request: SaveServerProfileRequest) -> Result<LocalOperati
 }
 
 #[tauri::command]
+fn server_profile_delete(
+    request: DeleteServerProfileRequest,
+) -> Result<LocalOperationsMemory, String> {
+    let host = request.host.trim();
+    let username = request.username.trim();
+    if host.is_empty() {
+        return Err("主机不能为空".to_string());
+    }
+    if username.is_empty() {
+        return Err("用户不能为空".to_string());
+    }
+
+    let mut memory = load_local_operations_memory().unwrap_or_default();
+    let port = if request.port == 0 { 22 } else { request.port };
+    if !memory.remove_recent_connection(host, port, username) {
+        return Err("未找到要删除的服务器".to_string());
+    }
+    save_local_operations_memory(&memory)?;
+    Ok(memory)
+}
+
+#[tauri::command]
 fn ai_suggestion_history_record(request: RecordAiSuggestionRequest) -> Result<LocalOperationsMemory, String> {
     let mut memory = load_local_operations_memory().unwrap_or_default();
     memory.record_ai_suggestion(AiSuggestionHistoryInput {
@@ -242,6 +272,7 @@ fn main() {
             ai_settings_save,
             local_operations_memory_load,
             server_profile_save,
+            server_profile_delete,
             ai_suggestion_history_record
         ])
         .run(tauri::generate_context!())

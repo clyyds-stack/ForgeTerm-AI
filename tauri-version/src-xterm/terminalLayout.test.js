@@ -46,3 +46,12 @@ test("terminal sidebar moves server creation into a side drawer", () => {
   assert.equal(html.includes('id="disconnect"'), false);
   assert.equal(html.includes('data-action="add-server"><span>＋</span><span>添加服务器</span>'), false);
 });
+
+test("terminal layout includes server delete confirmation dialog", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('id="deleteServerDialog"'), true);
+  assert.equal(html.includes('id="deleteServerDialogText"'), true);
+  assert.equal(html.includes('id="deleteServerCancel"'), true);
+  assert.equal(html.includes('id="deleteServerConfirm"'), true);
+});

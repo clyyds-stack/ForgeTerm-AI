@@ -206,4 +206,16 @@ const terminalLayout = `
       </div>
     </form>
   </dialog>
+
+  <dialog class="confirm-dialog" id="deleteServerDialog" aria-labelledby="deleteServerDialogTitle" aria-describedby="deleteServerDialogText">
+    <form method="dialog">
+      <div class="dialog-kicker">删除服务器</div>
+      <h2 class="dialog-title" id="deleteServerDialogTitle">确认删除这台服务器？</h2>
+      <p class="dialog-explanation" id="deleteServerDialogText"></p>
+      <div class="dialog-actions">
+        <button id="deleteServerCancel" type="button" value="cancel">取消</button>
+        <button class="danger-action" id="deleteServerConfirm" type="submit" value="delete">删除</button>
+      </div>
+    </form>
+  </dialog>
 `;

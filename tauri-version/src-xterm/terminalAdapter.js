@@ -57,6 +57,13 @@ async function previewInvokeCommand(command, args = {}) {
     };
   }
 
+  if (command === "server_profile_delete") {
+    return {
+      recentConnections: [],
+      aiSuggestionHistory: []
+    };
+  }
+
   if (command === "ai_suggestion_history_record") {
     return {
       recentConnections: [],

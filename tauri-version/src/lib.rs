@@ -298,6 +298,16 @@ impl LocalOperationsMemory {
             .truncate(Self::RECENT_CONNECTION_LIMIT);
     }
 
+    pub fn remove_recent_connection(&mut self, host: &str, port: u16, username: &str) -> bool {
+        let host = host.trim();
+        let username = username.trim();
+        let before = self.recent_connections.len();
+        self.recent_connections.retain(|existing| {
+            !(existing.host == host && existing.port == port && existing.username == username)
+        });
+        self.recent_connections.len() != before
+    }
+
     pub fn record_ai_suggestion(&mut self, input: AiSuggestionHistoryInput) {
         self.ai_suggestion_history.insert(
             0,
@@ -1379,6 +1389,36 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn local_operations_memory_removes_recent_connection_by_target() {
+        let mut memory = LocalOperationsMemory::default();
+        memory.record_recent_connection(RecentConnectionInput {
+            name: "production-gateway".to_string(),
+            host: "10.0.0.12".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: String::new(),
+            key_path: String::new(),
+            proxy_jump: String::new(),
+            connected_at: "2026-06-16T02:00:00Z".to_string(),
+        });
+        memory.record_recent_connection(RecentConnectionInput {
+            name: "staging-gateway".to_string(),
+            host: "10.0.0.13".to_string(),
+            port: 22,
+            username: "ops".to_string(),
+            password: String::new(),
+            key_path: String::new(),
+            proxy_jump: String::new(),
+            connected_at: "2026-06-16T02:01:00Z".to_string(),
+        });
+
+        assert!(memory.remove_recent_connection("10.0.0.12", 22, "root"));
+        assert_eq!(memory.recent_connections.len(), 1);
+        assert_eq!(memory.recent_connections[0].host, "10.0.0.13");
+        assert!(!memory.remove_recent_connection("10.0.0.12", 22, "root"));
     }
 
     #[test]

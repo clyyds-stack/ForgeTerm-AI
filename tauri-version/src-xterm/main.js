@@ -231,6 +231,53 @@ function showCommandDialog(suggestion) {
   });
 }
 
+function showDeleteServerDialog(connection) {
+  return new Promise((resolve) => {
+    const dialog = document.querySelector("#deleteServerDialog");
+    const text = document.querySelector("#deleteServerDialogText");
+    const cancel = document.querySelector("#deleteServerCancel");
+    const name = connection.name || connection.alias || connection.host || "未命名服务器";
+    const target = `${connection.username || "user"}@${connection.host || "host"}`;
+
+    text.textContent = `${name} · ${target}`;
+
+    const handleCancel = () => {
+      dialog.returnValue = "cancel";
+      dialog.close();
+    };
+
+    const handleClose = () => {
+      dialog.removeEventListener("close", handleClose);
+      cancel.removeEventListener("click", handleCancel);
+      resolve(dialog.returnValue === "delete");
+    };
+
+    cancel.addEventListener("click", handleCancel);
+    dialog.addEventListener("close", handleClose);
+    dialog.showModal();
+    document.querySelector("#deleteServerConfirm")?.focus();
+  });
+}
+
+async function deleteServer(connection) {
+  const confirmed = await showDeleteServerDialog(connection);
+  if (!confirmed) {
+    focusTerminal();
+    return;
+  }
+
+  const memory = await invokeCommand("server_profile_delete", {
+    request: {
+      host: connection.host || "",
+      port: connection.port || 22,
+      username: connection.username || ""
+    }
+  });
+  renderServerList(memory.recentConnections || []);
+  setStatus("服务器已删除。", connectionState());
+  focusTerminal();
+}
+
 function renderServerList(connections = []) {
   setText("#serverSavedCount", `${connections.length} 已保存`);
   setText("#serverListCount", String(connections.length));
@@ -268,8 +315,24 @@ function renderServerList(connections = []) {
       signal.setAttribute("aria-hidden", "true");
       signal.textContent = "≋";
 
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "server-list-delete";
+      deleteButton.title = "删除服务器";
+      deleteButton.setAttribute("aria-label", `删除 ${connection.name || connection.host || "服务器"}`);
+      deleteButton.textContent = "×";
+      deleteButton.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          await deleteServer(connection);
+        } catch (error) {
+          setStatus(`删除服务器失败：${error}`, "error");
+        }
+      });
+
       copy.replaceChildren(name, target);
-      button.replaceChildren(icon, copy, signal);
+      button.replaceChildren(icon, copy, signal, deleteButton);
       button.addEventListener("click", () => {
         document.querySelectorAll(".server-list-item").forEach((item) => {
           item.classList.toggle("is-selected", item === button);
