@@ -540,9 +540,10 @@ runtime = createTerminalWorkspaceRuntime({
     setConnectionControls(isConnected);
     if (isConnected) {
       setCurrentServerSummary("已连接", runtime.currentTarget());
-      serverMetricsView.refresh();
+      serverMetricsView.startAutoRefresh();
       fileManager.loadRemoteDirectory("/");
     } else {
+      serverMetricsView.stopAutoRefresh();
       setCurrentServerSummary();
       serverMetricsView.update(null);
       fileManager.clearRemote();
@@ -565,6 +566,9 @@ term.onData(async (data) => {
 });
 
 window.addEventListener("resize", fitTerminal);
+window.addEventListener("beforeunload", () => {
+  serverMetricsView?.stopAutoRefresh();
+});
 
 await listenEvent("terminal-output", (event) => {
   runtime.handleTerminalOutput(event.payload);
@@ -701,10 +705,6 @@ document.querySelectorAll("[data-action]").forEach((button) => {
     const action = event.currentTarget.dataset.action;
     if (action === "add-server") {
       prepareNewServer();
-      return;
-    }
-    if (action === "refresh-status") {
-      setStatus(runtime.isConnected() ? "\u5df2\u5237\u65b0\u670d\u52a1\u5668\u72b6\u6001\u5165\u53e3" : "\u672a\u8fde\u63a5\uff0c\u65e0\u6cd5\u8bfb\u53d6\u670d\u52a1\u5668\u72b6\u6001", runtime.isConnected() ? "connected" : "warning");
     }
   });
 });

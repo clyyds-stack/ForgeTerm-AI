@@ -1,4 +1,14 @@
-export function createServerMetricsView({ invokeCommand, connectionState, isConnected, setText, setStatus }) {
+export function createServerMetricsView({
+  invokeCommand,
+  connectionState,
+  isConnected,
+  refreshIntervalMs = 5000,
+  setText,
+  setStatus
+}) {
+  let refreshTimer = null;
+  let refreshInFlight = false;
+
   function toNumber(value) {
     const number = Number.parseFloat(value);
     return Number.isFinite(number) ? number : 0;
@@ -50,24 +60,45 @@ export function createServerMetricsView({ invokeCommand, connectionState, isConn
     setMetricBar("#metricDiskBar", diskPercent);
   }
 
-  async function refresh() {
+  async function refresh({ silent = false } = {}) {
     if (!isConnected()) {
       update(null);
-      setStatus("未连接，无法读取服务器状态", "warning");
+      if (!silent) setStatus("未连接，无法读取服务器状态", "warning");
       return;
     }
-    setStatus("正在读取服务器状态...", "connecting");
+    if (refreshInFlight) return;
+
+    refreshInFlight = true;
+    if (!silent) setStatus("正在读取服务器状态...", "connecting");
     try {
       const metrics = await invokeCommand("server_metrics_current");
       update(metrics);
-      setStatus("服务器状态已刷新", connectionState());
+      if (!silent) setStatus("服务器状态已刷新", connectionState());
     } catch (error) {
       setStatus(`读取服务器状态失败：${error}`, "error");
+    } finally {
+      refreshInFlight = false;
     }
+  }
+
+  function startAutoRefresh() {
+    stopAutoRefresh();
+    refresh({ silent: true });
+    refreshTimer = window.setInterval(() => {
+      refresh({ silent: true });
+    }, refreshIntervalMs);
+  }
+
+  function stopAutoRefresh() {
+    if (!refreshTimer) return;
+    window.clearInterval(refreshTimer);
+    refreshTimer = null;
   }
 
   return {
     refresh,
+    startAutoRefresh,
+    stopAutoRefresh,
     update
   };
 }
