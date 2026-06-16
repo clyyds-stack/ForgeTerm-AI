@@ -203,7 +203,11 @@ async function connectWithServerProfile(connection = {}) {
       host,
       port: Number(connection.port || 22) || 22,
       username,
-      password
+      password,
+      keyPath: connection.keyPath || "",
+      proxyJump: connection.proxyJump || "",
+      cols: term.cols,
+      rows: term.rows
     },
     `${username}@${host}`
   );
