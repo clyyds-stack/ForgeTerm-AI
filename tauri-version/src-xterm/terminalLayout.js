@@ -40,7 +40,6 @@ const terminalLayout = `
             <span id="serverActiveCount">0 活跃</span>
           </div>
         </div>
-        <button class="server-add-button" type="button" data-action="add-server" aria-label="添加服务器" title="添加服务器">+</button>
       </div>
 
       <section class="server-group server-list-section" aria-labelledby="serverListTitle">

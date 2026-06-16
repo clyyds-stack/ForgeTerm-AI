@@ -253,21 +253,6 @@ select:focus-visible {
   background: var(--tokyo-bg-hl);
 }
 
-.server-add-button {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  color: var(--tokyo-comment);
-  font-size: 20px;
-}
-
-.server-add-button:hover {
-  color: var(--tokyo-fg);
-  background: var(--tokyo-bg-hl);
-}
-
 .server-scroll {
   min-height: 0;
   flex: 1;

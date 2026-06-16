@@ -36,6 +36,7 @@ test("terminal sidebar moves server creation into a side drawer", () => {
   assert.equal(html.includes('class="server-config-panel"'), false);
   assert.equal(html.includes('class="server-add-row"'), false);
   assert.equal(html.includes('id="openServerDrawer"'), true);
+  assert.equal(html.includes('class="server-add-button"'), false);
   assert.equal(html.includes('id="serverDrawer"'), true);
   assert.equal(html.includes('id="serverName"'), true);
   assert.equal(html.includes('id="serverHost"'), true);
