@@ -580,28 +580,29 @@ button.primary:hover {
 
 .server-drawer {
   position: fixed;
-  top: 36px;
-  bottom: 0;
-  left: 196px;
+  top: 50px;
+  left: 204px;
   z-index: 12;
   width: 292px;
+  max-height: calc(100vh - 76px);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border-right: 1px solid var(--tokyo-bg-hl);
-  border-left: 1px solid var(--tokyo-bg-hl);
+  overflow: auto;
+  border: 1px solid var(--tokyo-bg-hl);
+  border-radius: 10px;
   padding: 14px;
   color: var(--tokyo-fg);
   background: #161924;
-  box-shadow: 18px 0 42px rgba(0, 0, 0, 0.38);
-  transform: translateX(-12px);
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.46);
+  transform: translate(-12px, -4px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 150ms ease, transform 150ms ease;
 }
 
 .server-drawer.open {
-  transform: translateX(0);
+  transform: translate(0, 0);
   opacity: 1;
   pointer-events: auto;
 }
@@ -1358,6 +1359,12 @@ kbd,
 
   .workspace {
     grid-row: 3;
+  }
+
+  .server-drawer {
+    left: 10px;
+    right: 10px;
+    width: auto;
   }
 
   .sidebar-actions {
