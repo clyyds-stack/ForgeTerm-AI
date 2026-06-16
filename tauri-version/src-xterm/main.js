@@ -9,14 +9,13 @@ import { createAiContextPanelState } from "./aiContextPanelView.js";
 import { createAiThinkingView } from "./aiThinkingView.js";
 import { createCommandDialogView } from "./commandDialogView.js";
 import { createTerminalWorkspaceRuntime } from "./terminalWorkspaceRuntime.js";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "@xterm/xterm/css/xterm.css";
 import "./style.css";
 
-let currentWindow = null;
-async function getAppWindow() {
-  if (currentWindow) return currentWindow;
-  const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  currentWindow = getCurrentWindow();
+const currentWindow = getCurrentWindow();
+
+function getAppWindow() {
   return currentWindow;
 }
 
@@ -554,14 +553,14 @@ document.querySelector("#copyStatus").addEventListener("click", () => {
 });
 
 function bindWindowDrag(element) {
-  element.addEventListener("pointerdown", async (event) => {
+  element?.addEventListener("mousedown", async (event) => {
     if (event.button !== 0) return;
     if (event.target.closest("button, input, select, textarea, a, summary")) return;
-    const appWindow = await getAppWindow();
-    await appWindow.startDragging();
+    await getAppWindow().startDragging();
   });
 }
 
+bindWindowDrag(document.querySelector(".titlebar-shell"));
 bindWindowDrag(document.querySelector(".titlebar-left"));
 bindWindowDrag(document.querySelector(".titlebar-drag-region"));
 
