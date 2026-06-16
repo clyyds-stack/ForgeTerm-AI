@@ -64,6 +64,7 @@ let serverListState = {
   query: "",
   selectedKey: ""
 };
+const FILE_RENDER_LIMIT = 500;
 const fileManagerState = {
   localPath: ".",
   remotePath: "/",
@@ -85,6 +86,14 @@ function setValue(id, nextValue) {
 function setText(selector, nextValue) {
   const element = document.querySelector(selector);
   if (element) element.textContent = nextValue;
+}
+
+function setElementNote(element, text) {
+  if (!element) return;
+  const note = document.createElement("div");
+  note.className = "empty-note";
+  note.textContent = text;
+  element.replaceChildren(note);
 }
 
 function setMetricBar(selector, percent) {
@@ -266,7 +275,7 @@ function showToolPanel(kind, options = {}) {
   if (toolPanel) toolPanel.dataset.activeTool = kind;
   setToolCommand(config.command);
   setToolPanelOpen(true);
-  if (!options.silent) setStatus(`${config.title} 宸叉墦寮€`, connectionState());
+  if (!options.silent) setStatus(`${config.title} 已打开`, connectionState());
 }
 
 function quoteShellValue(value) {
@@ -356,9 +365,9 @@ async function refreshServerMetrics() {
 }
 
 function fileEntryIcon(entry) {
-  if (entry.kind === "dir") return "?";
+  if (entry.kind === "dir") return "▸";
   if (entry.kind === "link") return "↗";
-  return "?";
+  return "•";
 }
 
 function sortFileEntries(entries = []) {
@@ -409,10 +418,18 @@ function renderFilePanel(side) {
   const basePath = side === "local" ? fileManagerState.localPath : fileManagerState.remotePath;
   const entries = side === "local" ? fileManagerState.localEntries : fileManagerState.remoteEntries;
   if (!entries.length) {
-    list.innerHTML = '<div class="empty-note">目录为空</div>';
+    setElementNote(list, "目录为空");
     return;
   }
-  const rows = sortFileEntries(entries).map((entry) => createFileListRow({ side, entry, path: joinRemotePath(basePath, entry.name) }));
+  const sortedEntries = sortFileEntries(entries);
+  const visibleEntries = sortedEntries.slice(0, FILE_RENDER_LIMIT);
+  const rows = visibleEntries.map((entry) => createFileListRow({ side, entry, path: joinRemotePath(basePath, entry.name) }));
+  if (sortedEntries.length > FILE_RENDER_LIMIT) {
+    const note = document.createElement("div");
+    note.className = "file-list-limit-note";
+    note.textContent = `已显示前 ${FILE_RENDER_LIMIT} 项，请进入子目录或缩小范围。`;
+    rows.push(note);
+  }
   list.replaceChildren(...rows);
 }
 
@@ -425,7 +442,7 @@ function renderFilePanels() {
 
 async function loadRemoteDirectory(path = "/", options = {}) {
   const list = document.querySelector("#remoteFileList");
-  if (list && !options.keepTree) list.innerHTML = '<div class="empty-note">正在读取远程目录...</div>';
+  if (list && !options.keepTree) setElementNote(list, "正在读取远程目录...");
   try {
     const listing = await invokeCommand("remote_directory_list", {
       request: { path }
@@ -436,14 +453,14 @@ async function loadRemoteDirectory(path = "/", options = {}) {
     renderFilePanels();
     setStatus("文件目录已刷新", connectionState());
   } catch (error) {
-    if (list && !options.keepTree) list.innerHTML = `<div class="empty-note">读取失败：${error}</div>`;
+    if (list && !options.keepTree) setElementNote(list, `读取失败：${error}`);
     setStatus(`读取文件目录失败：${error}`, "error");
   }
 }
 
 async function loadLocalDirectory(path = ".") {
   const list = document.querySelector("#localFileList");
-  if (list) list.innerHTML = '<div class="empty-note">正在读取本地目录...</div>';
+  if (list) setElementNote(list, "正在读取本地目录...");
   try {
     const listing = await invokeCommand("local_directory_list", {
       request: { path }
@@ -453,7 +470,7 @@ async function loadLocalDirectory(path = ".") {
     fileManagerState.selectedLocal = null;
     renderFilePanels();
   } catch (error) {
-    if (list) list.innerHTML = `<div class="empty-note">读取失败：${error}</div>`;
+    if (list) setElementNote(list, `读取失败：${error}`);
   }
 }
 function buildTunnelCommand() {
@@ -481,7 +498,7 @@ function setAiThinking(state = {}) {
 }
 
 function updateTerminalSize() {
-  document.querySelector("#terminalSize").textContent = `${term.cols} 脳 ${term.rows}`;
+  document.querySelector("#terminalSize").textContent = `${term.cols} × ${term.rows}`;
 }
 
 function fitTerminal() {
@@ -723,7 +740,7 @@ function updateAiContextPanel(stateInput = {}) {
 
   const history = document.querySelector("#aiSuggestionHistory");
   if (!state.history.length) {
-    history.innerHTML = '<div class="empty-note">鏆傛棤 AI 寤鸿鍘嗗彶</div>';
+    setElementNote(history, "暂无 AI 建议历史");
     return;
   }
   history.replaceChildren(
@@ -934,7 +951,8 @@ document.querySelector("#syncFilePanels")?.addEventListener("click", () => {
   const { host, username } = currentServerTarget();
   const localPath = quoteShellValue(value("localPathInput") || fileManagerState.localPath || ".");
   const remotePath = quoteShellValue(value("remotePathInput") || fileManagerState.remotePath || "/");
-  setToolCommand(`rsync -av --delete ${localPath}/ ${username}@${host || "host"}:${remotePath}/`);
+  setToolCommand(`rsync -av ${localPath}/ ${username}@${host || "host"}:${remotePath}/`);
+  setStatus("已生成同步命令；如需删除远程多余文件，请手动追加 --delete 并确认风险。", "warning");
 });
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", buildTunnelCommand);
 

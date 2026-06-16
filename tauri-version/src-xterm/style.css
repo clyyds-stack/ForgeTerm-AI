@@ -71,8 +71,9 @@ button {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 1px solid var(--tokyo-blue);
-  outline-offset: 1px;
+  outline: 2px solid var(--tokyo-cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(125, 207, 255, 0.14);
 }
 
 #app {
@@ -1168,9 +1169,12 @@ kbd,
 }
 
 .dock-panel select,
-.dock-panel button {
+.dock-panel button,
+.dock-open-indicator {
   width: auto;
   height: 26px;
+  display: inline-flex;
+  align-items: center;
   border: 1px solid var(--tokyo-bg-hl);
   border-radius: 5px;
   padding: 0 8px;
@@ -1383,6 +1387,8 @@ kbd,
   padding: 0 10px;
   color: var(--tokyo-fg);
   text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-size: 28px;
 }
 
 .file-list-row:hover,
@@ -1418,6 +1424,16 @@ kbd,
 
 .file-list-meta {
   color: var(--tokyo-comment);
+  font-size: 11px;
+}
+
+.file-list-limit-note {
+  margin: 6px 10px;
+  border: 1px dashed var(--tokyo-bg-hl);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--tokyo-comment);
+  background: rgba(22, 22, 30, 0.58);
   font-size: 11px;
 }
 
