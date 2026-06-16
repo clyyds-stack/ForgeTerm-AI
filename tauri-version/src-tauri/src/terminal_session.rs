@@ -290,6 +290,10 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+fn remote_shell_command(command: &str) -> String {
+    format!("sh -lc {}", shell_quote(command))
+}
+
 fn run_ssh_capture(
     config: &TerminalConnectConfig,
     remote_command: &str,
@@ -335,7 +339,7 @@ fn run_ssh_capture(
     }
 
     command.arg(format!("{}@{}", config.username, config.host));
-    command.args(["sh", "-lc", remote_command]);
+    command.arg(remote_shell_command(remote_command));
 
     let mut child = pair
         .slave
@@ -441,4 +445,35 @@ fn parse_directory_entries(output: &str) -> Vec<RemoteDirectoryEntry> {
             .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
     });
     entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_shell_command_wraps_complex_commands_for_ssh() {
+        let command = "dir='/'; cd \"$dir\" && printf '%s\\t%s\\n' \"dir\" \"bin\"";
+        let wrapped = remote_shell_command(command);
+
+        assert!(wrapped.starts_with("sh -lc '"));
+        assert!(wrapped.contains("cd \"$dir\""));
+        assert!(wrapped.contains("printf "));
+        assert!(wrapped.contains("\\''/"));
+    }
+
+    #[test]
+    fn parse_directory_entries_ignores_shell_noise_and_keeps_files() {
+        let entries = parse_directory_entries(
+            "Welcome to Ubuntu\r\n\
+dir\t4096\t2026-06-16 20:00:00\tetc\r\n\
+file\t7\t2026-06-16 20:01:00\tissue\r\n",
+        );
+
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "etc");
+        assert_eq!(entries[0].kind, "dir");
+        assert_eq!(entries[1].name, "issue");
+        assert_eq!(entries[1].kind, "file");
+    }
 }
