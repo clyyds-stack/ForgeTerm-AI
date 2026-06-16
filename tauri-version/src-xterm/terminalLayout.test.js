@@ -41,4 +41,5 @@ test("terminal sidebar moves server creation into a side drawer", () => {
   assert.equal(html.includes('id="serverHost"'), true);
   assert.equal(html.includes('id="serverUsername"'), true);
   assert.equal(html.includes('id="serverPassword"'), true);
+  assert.equal(html.includes('data-action="add-server"><span>＋</span><span>添加服务器</span>'), false);
 });
