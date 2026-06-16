@@ -609,7 +609,7 @@ function renderServerList(connections = []) {
       const connectButton = document.createElement("button");
       connectButton.type = "button";
       connectButton.className = "server-list-connect";
-      connectButton.textContent = "连接";
+      connectButton.textContent = "≋";
       connectButton.setAttribute("aria-label", `连接 ${connection.name || connection.host || "服务器"}`);
       connectButton.addEventListener("click", async (event) => {
         event.preventDefault();

@@ -445,7 +445,7 @@ select:focus-visible {
 .server-list-item {
   appearance: none;
   min-height: 48px;
-  grid-template-columns: 40px minmax(0, 1fr) 44px 30px;
+  grid-template-columns: 40px minmax(0, 1fr) 30px 30px;
   gap: 8px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -488,23 +488,24 @@ select:focus-visible {
 }
 
 .server-list-connect {
-  min-width: 44px;
+  width: 30px;
   height: 30px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(122, 162, 247, 0.36);
+  border: 1px solid transparent;
   border-radius: 6px;
-  color: var(--tokyo-blue);
-  background: rgba(122, 162, 247, 0.08);
-  font-size: 11px;
+  color: var(--tokyo-green);
+  background: transparent;
+  font-size: 15px;
   font-weight: 900;
+  line-height: 1;
 }
 
 .server-list-connect:hover,
 .server-list-connect:focus-visible {
-  border-color: var(--tokyo-blue);
-  color: var(--tokyo-fg-strong);
-  background: rgba(122, 162, 247, 0.18);
+  border-color: rgba(158, 206, 106, 0.4);
+  color: var(--tokyo-green);
+  background: rgba(158, 206, 106, 0.12);
 }
 
 .server-list-delete {
