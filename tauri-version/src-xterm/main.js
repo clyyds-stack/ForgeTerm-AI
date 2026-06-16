@@ -9,7 +9,10 @@ import { createAiContextPanelState } from "./aiContextPanelView.js";
 import { createAiThinkingView } from "./aiThinkingView.js";
 import { createCommandDialogView } from "./commandDialogView.js";
 import { createFileManager } from "./fileManager.js";
+import { createServerMetricsView } from "./serverMetricsView.js";
+import { createToolPanelView } from "./toolPanelView.js";
 import { createTerminalWorkspaceRuntime } from "./terminalWorkspaceRuntime.js";
+import { createWindowControlsView } from "./windowControlsView.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "@xterm/xterm/css/xterm.css";
 import "./style.css";
@@ -61,6 +64,9 @@ fit.fit();
 let aiContextState = {};
 let runtime = null;
 let fileManager = null;
+let serverMetricsView = null;
+let toolPanelView = null;
+let windowControlsView = null;
 let serverListState = {
   connections: [],
   query: "",
@@ -87,15 +93,6 @@ function setElementNote(element, text) {
   note.className = "empty-note";
   note.textContent = text;
   element.replaceChildren(note);
-}
-
-function setMetricBar(selector, percent) {
-  const element = document.querySelector(selector);
-  if (!element) return;
-  const value = Math.round(Math.max(0, Math.min(100, percent)));
-  element.style.width = `${value}%`;
-  const progress = element.closest(".metric-bar");
-  progress?.setAttribute("aria-valuenow", String(value));
 }
 
 function connectionState() {
@@ -217,119 +214,6 @@ async function connectWithServerProfile(connection = {}) {
     },
     `${username}@${host}`
   );
-}
-
-function setToolCommand(command) {
-  document.querySelector("#toolCommandInput").value = command;
-}
-
-function setToolPanelOpen(open) {
-  const panel = document.querySelector("#toolPanel");
-  if (!panel) return;
-  panel.hidden = !open;
-  setTimeout(fitTerminal, 80);
-}
-
-function showToolPanel(kind, options = {}) {
-  const tools = {
-    quick: {
-      title: "快速命令",
-      subtitle: "选择常用诊断命令，填入或直接执行",
-      panel: "#quickCommandTool",
-      command: "uptime"
-    },
-    sftp: {
-      title: "文件管理",
-      subtitle: "浏览当前 SSH 服务器文件目录",
-      panel: "#sftpTool",
-      command: ""
-    },
-    tunnel: {
-      title: "隧道",
-      subtitle: "生成 SSH 端口转发命令",
-      panel: "#tunnelTool",
-      command: ""
-    }
-  };
-  const config = tools[kind];
-  if (!config) return;
-  document.querySelector("#toolPanelTitle").textContent = config.title;
-  document.querySelector("#toolPanelSubtitle").textContent = config.subtitle;
-  document.querySelectorAll("#quickCommandTool, #sftpTool, #tunnelTool").forEach((panel) => {
-    panel.hidden = `#${panel.id}` !== config.panel;
-  });
-  const toolPanel = document.querySelector("#toolPanel");
-  if (toolPanel) toolPanel.dataset.activeTool = kind;
-  setToolCommand(config.command);
-  setToolPanelOpen(true);
-  if (!options.silent) setStatus(`${config.title} 已打开`, connectionState());
-}
-
-function toNumber(value) {
-  const number = Number.parseFloat(value);
-  return Number.isFinite(number) ? number : 0;
-}
-
-function formatRate(kibPerSecond) {
-  const value = toNumber(kibPerSecond);
-  if (value >= 1024) return `${(value / 1024).toFixed(1)} MB/s`;
-  return `${value.toFixed(1)} KB/s`;
-}
-
-function updateServerMetrics(metrics = null) {
-  if (!metrics) {
-    setText("#metricCpu", "--%");
-    setText("#metricMemory", "--");
-    setText("#metricDisk", "--");
-    setText("#metricTx", "-- KB/s");
-    setText("#metricRx", "-- KB/s");
-    setMetricBar("#metricCpuBar", 0);
-    setMetricBar("#metricMemoryBar", 0);
-    setMetricBar("#metricDiskBar", 0);
-    return;
-  }
-
-  const cpu = toNumber(metrics.cpuUsagePercent);
-  const memoryUsed = toNumber(metrics.memoryUsedGib);
-  const memoryTotal = toNumber(metrics.memoryTotalGib);
-  const diskUsed = toNumber(metrics.diskUsedGib);
-  const diskTotal = toNumber(metrics.diskTotalGib);
-  const memoryPercent = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0;
-  const diskPercent = diskTotal > 0 ? (diskUsed / diskTotal) * 100 : 0;
-
-  setText("#metricCpu", `${cpu.toFixed(0)}%`);
-  setText("#metricMemory", `${memoryPercent.toFixed(0)}%`);
-  setText("#metricDisk", `${diskPercent.toFixed(0)}%`);
-  setText("#metricTx", formatRate(metrics.networkTxKibPerSec));
-  setText("#metricRx", formatRate(metrics.networkRxKibPerSec));
-  setMetricBar("#metricCpuBar", cpu);
-  setMetricBar("#metricMemoryBar", memoryPercent);
-  setMetricBar("#metricDiskBar", diskPercent);
-}
-
-async function refreshServerMetrics() {
-  if (!runtime?.isConnected()) {
-    updateServerMetrics(null);
-    setStatus("未连接，无法读取服务器状态", "warning");
-    return;
-  }
-  setStatus("正在读取服务器状态...", "connecting");
-  try {
-    const metrics = await invokeCommand("server_metrics_current");
-    updateServerMetrics(metrics);
-    setStatus("服务器状态已刷新", connectionState());
-  } catch (error) {
-    setStatus(`读取服务器状态失败：${error}`, "error");
-  }
-}
-
-function buildTunnelCommand() {
-  const { host, username } = currentServerTarget();
-  const localPort = value("tunnelLocalPort") || "8080";
-  const remoteHost = value("tunnelRemoteHost") || "127.0.0.1";
-  const remotePort = value("tunnelRemotePort") || "80";
-  const flag = value("tunnelMode") === "remote" ? "-R" : "-L";
-  setToolCommand(`ssh -N ${flag} ${localPort}:${remoteHost}:${remotePort} ${username}@${host || "host"}`);
 }
 
 function focusTerminal() {
@@ -606,6 +490,15 @@ function updateAiContextPanel(stateInput = {}) {
   );
 }
 
+toolPanelView = createToolPanelView({
+  value,
+  setStatus,
+  connectionState,
+  currentServerTarget,
+  fitTerminal,
+  focusTerminal
+});
+
 fileManager = createFileManager({
   invokeCommand,
   value,
@@ -614,7 +507,21 @@ fileManager = createFileManager({
   setElementNote,
   currentServerTarget,
   connectionState,
-  setToolCommand
+  setToolCommand: toolPanelView.setCommand
+});
+
+serverMetricsView = createServerMetricsView({
+  invokeCommand,
+  connectionState,
+  isConnected: () => runtime?.isConnected() || false,
+  setText,
+  setStatus
+});
+
+windowControlsView = createWindowControlsView({
+  getAppWindow,
+  fitTerminal,
+  setStatus
 });
 
 runtime = createTerminalWorkspaceRuntime({
@@ -633,11 +540,11 @@ runtime = createTerminalWorkspaceRuntime({
     setConnectionControls(isConnected);
     if (isConnected) {
       setCurrentServerSummary("已连接", runtime.currentTarget());
-      refreshServerMetrics();
+      serverMetricsView.refresh();
       fileManager.loadRemoteDirectory("/");
     } else {
       setCurrentServerSummary();
-      updateServerMetrics(null);
+      serverMetricsView.update(null);
       fileManager.clearRemote();
     }
   },
@@ -708,49 +615,10 @@ document.querySelector("#copyStatus").addEventListener("click", () => {
   focusTerminal();
 });
 
-function bindWindowDrag(element) {
-  element?.addEventListener("mousedown", async (event) => {
-    if (event.button !== 0) return;
-    if (event.target.closest("button, input, select, textarea, a, summary")) return;
-    await getAppWindow().startDragging();
-  });
-}
-
-bindWindowDrag(document.querySelector(".titlebar-shell"));
-bindWindowDrag(document.querySelector(".titlebar-left"));
-bindWindowDrag(document.querySelector(".titlebar-drag-region"));
-
-document.querySelector("#minimizeWindow").addEventListener("click", async () => {
-  try {
-    const appWindow = await getAppWindow();
-    await appWindow.minimize();
-  } catch (error) {
-    setStatus(`最小化失败：${error}`, "error");
-  }
-});
-
-document.querySelector("#maximizeWindow").addEventListener("click", async () => {
-  try {
-    const appWindow = await getAppWindow();
-    if (await appWindow.isMaximized()) {
-      await appWindow.unmaximize();
-    } else {
-      await appWindow.maximize();
-    }
-    setTimeout(fitTerminal, 120);
-  } catch (error) {
-    setStatus(`最大化失败：${error}`, "error");
-  }
-});
-
-document.querySelector("#closeWindow").addEventListener("click", async () => {
-  try {
-    const appWindow = await getAppWindow();
-    await appWindow.close();
-  } catch (error) {
-    setStatus(`关闭失败：${error}`, "error");
-  }
-});
+windowControlsView.bindWindowDrag(document.querySelector(".titlebar-shell"));
+windowControlsView.bindWindowDrag(document.querySelector(".titlebar-left"));
+windowControlsView.bindWindowDrag(document.querySelector(".titlebar-drag-region"));
+windowControlsView.bindControls();
 
 document.querySelector("#toggleSidebar").addEventListener("click", (event) => {
   const collapsed = document.querySelector("#app").classList.toggle("sidebar-collapsed");
@@ -787,22 +655,23 @@ document.querySelector("#closeToolPanel")?.addEventListener("click", () => {
 
 document.querySelectorAll("[data-tool-command]").forEach((button) => {
   button.addEventListener("click", (event) => {
-    setToolCommand(event.currentTarget.dataset.toolCommand || "");
+    toolPanelView.setCommand(event.currentTarget.dataset.toolCommand || "");
     document.querySelector("#toolCommandInput")?.focus();
   });
 });
 
 fileManager.bindEvents();
-document.querySelector("#buildTunnelCommand")?.addEventListener("click", buildTunnelCommand);
+toolPanelView.bindClose();
+document.querySelector("#buildTunnelCommand")?.addEventListener("click", toolPanelView.buildTunnelCommand);
 
 document.querySelector("#insertToolCommand")?.addEventListener("click", () => {
   const command = value("toolCommandInput");
-  if (runtime.draftCommand(command)) setToolPanelOpen(false);
+  if (runtime.draftCommand(command)) toolPanelView.setOpen(false);
 });
 
 document.querySelector("#executeToolCommand")?.addEventListener("click", async () => {
   const command = value("toolCommandInput");
-  if (await runtime.runCommand(command)) setToolPanelOpen(false);
+  if (await runtime.runCommand(command)) toolPanelView.setOpen(false);
 });
 
 window.addEventListener("keydown", (event) => {
@@ -819,17 +688,17 @@ document.querySelectorAll('[data-action="quick-command"], [data-action="open-sft
       event.preventDefault();
       event.stopImmediatePropagation();
       if (action === "quick-command") {
-        showToolPanel("quick");
+        toolPanelView.show("quick");
         return;
       }
       if (action === "open-sftp") {
-        showToolPanel("sftp");
+        toolPanelView.show("sftp");
         fileManager.loadRemoteDirectory("/");
         return;
       }
       if (action === "open-tunnels") {
-        showToolPanel("tunnel");
-        buildTunnelCommand();
+        toolPanelView.show("tunnel");
+        toolPanelView.buildTunnelCommand();
       }
     },
     true
@@ -842,7 +711,7 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
     (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      refreshServerMetrics();
+      serverMetricsView.refresh();
     },
     true
   );
@@ -873,7 +742,7 @@ document.querySelectorAll("[data-action]").forEach((button) => {
       return;
     }
     if (action === "open-sftp") {
-      showFeatureNotice("文件管理", "双栏文件管理已展开。当前可浏览本地和远程目录，并生成上传、下载、同步命令。");
+      showFeatureNotice("文件管理", "文件管理已展开。当前可浏览远程目录，并生成上传、下载、同步命令。");
       return;
     }
     if (action === "open-tunnels") {
