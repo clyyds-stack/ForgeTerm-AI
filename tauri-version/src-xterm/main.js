@@ -118,7 +118,7 @@ function focusAiKeyInput() {
 }
 
 function submitConnectionForm() {
-  document.querySelector("#connect")?.click();
+  document.querySelector("#saveServer")?.click();
 }
 
 function setAiPanelOpen(open) {
@@ -365,34 +365,27 @@ document.querySelector(".server-drawer-form")?.addEventListener("keydown", (even
   submitConnectionForm();
 });
 
-document.querySelector("#connect").addEventListener("click", async (event) => {
+document.querySelector("#saveServer").addEventListener("click", async (event) => {
   const button = event.currentTarget;
-  const target = `${value("serverUsername")}@${value("serverHost")}`;
   setBusy(button, true);
   try {
-    await runtime.connect(
-      {
+    const memory = await invokeCommand("server_profile_save", {
+      request: {
+        name: value("serverName"),
         host: value("serverHost"),
         port: 22,
         username: value("serverUsername"),
-        password: value("serverPassword"),
-        keyPath: "",
-        proxyJump: "",
-        cols: term.cols,
-        rows: term.rows
-      },
-      target
-    );
+        password: value("serverPassword")
+      }
+    });
+    renderServerList(memory.recentConnections || []);
+    setStatus("服务器已保存到列表。", connectionState());
+    closeServerDrawer();
   } catch (error) {
-    setStatus(`\u8fde\u63a5\u5931\u8d25\uff1a${error}\u3002\u8bf7\u68c0\u67e5\u4e3b\u673a\u3001\u7aef\u53e3\u3001\u7528\u6237\u548c\u51ed\u636e\u3002`, "error");
-    setSession("\u8fde\u63a5\u5931\u8d25", target || "\u8bf7\u68c0\u67e5\u4e3b\u673a\u3001\u7aef\u53e3\u3001\u7528\u6237\u548c\u51ed\u636e");
+    setStatus(`保存服务器失败：${error}`, "error");
   } finally {
     setBusy(button, false);
   }
-});
-
-document.querySelector("#disconnect").addEventListener("click", async () => {
-  await runtime.disconnect();
 });
 
 document.querySelector("#clear").addEventListener("click", () => {

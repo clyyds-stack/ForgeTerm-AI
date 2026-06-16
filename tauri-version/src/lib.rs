@@ -230,6 +230,8 @@ pub struct LocalOperationsMemory {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentConnection {
+    #[serde(default)]
+    pub name: String,
     pub host: String,
     pub port: u16,
     pub username: String,
@@ -238,6 +240,7 @@ pub struct RecentConnection {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentConnectionInput {
+    pub name: String,
     pub host: String,
     pub port: u16,
     pub username: String,
@@ -278,6 +281,7 @@ impl LocalOperationsMemory {
 
     pub fn record_recent_connection(&mut self, input: RecentConnectionInput) {
         let recent_connection = RecentConnection {
+            name: input.name.trim().to_string(),
             host: input.host.trim().to_string(),
             port: input.port,
             username: input.username.trim().to_string(),
@@ -1308,6 +1312,7 @@ mod tests {
         let mut memory = LocalOperationsMemory::default();
 
         memory.record_recent_connection(RecentConnectionInput {
+            name: "production-gateway".to_string(),
             host: "10.0.0.12".to_string(),
             port: 22,
             username: "root".to_string(),
@@ -1319,6 +1324,7 @@ mod tests {
 
         assert_eq!(memory.recent_connections.len(), 1);
         let connection = &memory.recent_connections[0];
+        assert_eq!(connection.name, "production-gateway");
         assert_eq!(connection.host, "10.0.0.12");
         assert_eq!(connection.port, 22);
         assert_eq!(connection.username, "root");
@@ -1335,6 +1341,7 @@ mod tests {
 
         for index in 0..25 {
             memory.record_recent_connection(RecentConnectionInput {
+                name: String::new(),
                 host: format!("10.0.0.{index}"),
                 port: 22,
                 username: "root".to_string(),
@@ -1350,6 +1357,7 @@ mod tests {
         assert_eq!(memory.recent_connections[19].host, "10.0.0.5");
 
         memory.record_recent_connection(RecentConnectionInput {
+            name: "production-gateway".to_string(),
             host: "10.0.0.12".to_string(),
             port: 22,
             username: "root".to_string(),
@@ -1360,6 +1368,7 @@ mod tests {
         });
 
         assert_eq!(memory.recent_connections.len(), 20);
+        assert_eq!(memory.recent_connections[0].name, "production-gateway");
         assert_eq!(memory.recent_connections[0].host, "10.0.0.12");
         assert_eq!(memory.recent_connections[0].last_connected_at, "2026-06-16T02:00:00Z");
         assert_eq!(

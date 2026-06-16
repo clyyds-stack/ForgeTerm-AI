@@ -42,6 +42,21 @@ async function previewInvokeCommand(command, args = {}) {
     };
   }
 
+  if (command === "server_profile_save") {
+    return {
+      recentConnections: [
+        {
+          name: args.request?.name || args.request?.host || "未命名服务器",
+          host: args.request?.host || "",
+          port: args.request?.port || 22,
+          username: args.request?.username || "",
+          lastConnectedAt: "preview"
+        }
+      ],
+      aiSuggestionHistory: []
+    };
+  }
+
   if (command === "ai_suggestion_history_record") {
     return {
       recentConnections: [],

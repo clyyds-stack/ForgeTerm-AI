@@ -185,6 +185,7 @@ mod tests {
         let path = unique_temp_path("ai-ops-memory-test");
         let mut memory = LocalOperationsMemory::default();
         memory.record_recent_connection(RecentConnectionInput {
+            name: "生产网关".to_string(),
             host: "10.0.0.12".to_string(),
             port: 22,
             username: "root".to_string(),
@@ -206,6 +207,7 @@ mod tests {
         assert_eq!(
             loaded.recent_connections,
             vec![RecentConnection {
+                name: "生产网关".to_string(),
                 host: "10.0.0.12".to_string(),
                 port: 22,
                 username: "root".to_string(),

@@ -47,6 +47,16 @@ struct RecordAiSuggestionRequest {
     connection_target: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveServerProfileRequest {
+    name: String,
+    host: String,
+    port: u16,
+    username: String,
+    password: String,
+}
+
 #[tauri::command]
 fn terminal_connect(
     app: tauri::AppHandle,
@@ -54,6 +64,7 @@ fn terminal_connect(
     config: TerminalConnectConfig,
 ) -> Result<u64, String> {
     let recent_connection = RecentConnectionInput {
+        name: String::new(),
         host: config.host.clone(),
         port: config.port,
         username: config.username.clone(),
@@ -167,6 +178,32 @@ fn local_operations_memory_load() -> LocalOperationsMemory {
 }
 
 #[tauri::command]
+fn server_profile_save(request: SaveServerProfileRequest) -> Result<LocalOperationsMemory, String> {
+    let host = request.host.trim();
+    let username = request.username.trim();
+    if host.is_empty() {
+        return Err("主机不能为空".to_string());
+    }
+    if username.is_empty() {
+        return Err("用户不能为空".to_string());
+    }
+
+    let mut memory = load_local_operations_memory().unwrap_or_default();
+    memory.record_recent_connection(RecentConnectionInput {
+        name: request.name.trim().to_string(),
+        host: host.to_string(),
+        port: if request.port == 0 { 22 } else { request.port },
+        username: username.to_string(),
+        password: request.password,
+        key_path: String::new(),
+        proxy_jump: String::new(),
+        connected_at: current_timestamp(),
+    });
+    save_local_operations_memory(&memory)?;
+    Ok(memory)
+}
+
+#[tauri::command]
 fn ai_suggestion_history_record(request: RecordAiSuggestionRequest) -> Result<LocalOperationsMemory, String> {
     let mut memory = load_local_operations_memory().unwrap_or_default();
     memory.record_ai_suggestion(AiSuggestionHistoryInput {
@@ -204,6 +241,7 @@ fn main() {
             ai_settings_load,
             ai_settings_save,
             local_operations_memory_load,
+            server_profile_save,
             ai_suggestion_history_record
         ])
         .run(tauri::generate_context!())

@@ -103,10 +103,7 @@ const terminalLayout = `
       <label>主机 <input id="serverHost" name="serverHost" placeholder="例如 10.0.0.12" autocomplete="off" /></label>
       <label>用户 <input id="serverUsername" name="serverUsername" placeholder="root" autocomplete="username" /></label>
       <label>密码 <input id="serverPassword" name="serverPassword" type="password" autocomplete="current-password" /></label>
-      <div class="button-row">
-        <button class="primary" id="connect" type="button">连接</button>
-        <button id="disconnect" type="button">断开</button>
-      </div>
+      <button class="primary full" id="saveServer" type="button">保存</button>
     </section>
   </aside>
 
