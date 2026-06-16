@@ -1200,7 +1200,7 @@ kbd,
 
 .tool-panel {
   border-top: 1px solid var(--tokyo-bg-hl);
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: var(--tokyo-bg-dark);
 }
 
@@ -1308,7 +1308,7 @@ kbd,
 }
 
 .file-manager-tree {
-  height: clamp(280px, 42vh, 560px);
+  height: clamp(150px, 22vh, 260px);
   overflow: auto;
   border: 1px solid var(--tokyo-bg-hl);
   border-radius: 0 0 8px 8px;
