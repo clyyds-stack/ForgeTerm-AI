@@ -232,25 +232,25 @@ function showToolPanel(kind, options = {}) {
   const tools = {
     quick: {
       title: "快速命令",
-      subtitle: "閫夋嫨甯哥敤璇婃柇鍛戒护锛屽～鍏ユ垨鐩存帴鎵ц",
+      subtitle: "选择常用诊断命令，填入或直接执行",
       panel: "#quickCommandTool",
       command: "uptime"
     },
     sftp: {
-      title: "鏂囦欢绠＄悊",
+      title: "文件管理",
       subtitle: "浏览当前 SSH 服务器文件目录",
       panel: "#sftpTool",
       command: ""
     },
     tunnel: {
-      title: "闅ч亾",
-      subtitle: "鐢熸垚 SSH 绔彛杞彂鍛戒护",
+      title: "隧道",
+      subtitle: "生成 SSH 端口转发命令",
       panel: "#tunnelTool",
       command: ""
     },
     snippets: {
-      title: "鍛戒护鐗囨",
-      subtitle: "閫夋嫨甯哥敤杩愮淮鐗囨锛屽～鍏ユ垨鎵ц",
+      title: "命令片段",
+      subtitle: "选择常用运维片段，填入或执行",
       panel: "#snippetTool",
       command: "systemctl status nginx --no-pager"
     }
@@ -345,13 +345,13 @@ async function refreshServerMetrics() {
     setStatus("未连接，无法读取服务器状态", "warning");
     return;
   }
-  setStatus("姝ｅ湪璇诲彇鏈嶅姟鍣ㄧ姸鎬?..", "connecting");
+  setStatus("正在读取服务器状态...", "connecting");
   try {
     const metrics = await invokeCommand("server_metrics_current");
     updateServerMetrics(metrics);
-    setStatus("鏈嶅姟鍣ㄧ姸鎬佸凡鍒锋柊", connectionState());
+    setStatus("服务器状态已刷新", connectionState());
   } catch (error) {
-    setStatus(`璇诲彇鏈嶅姟鍣ㄧ姸鎬佸け璐ワ細${error}`, "error");
+    setStatus(`读取服务器状态失败：${error}`, "error");
   }
 }
 
@@ -553,10 +553,10 @@ function showDeleteServerDialog(connection) {
     const dialog = document.querySelector("#deleteServerDialog");
     const text = document.querySelector("#deleteServerDialogText");
     const cancel = document.querySelector("#deleteServerCancel");
-    const name = connection.name || connection.alias || connection.host || "鏈懡鍚嶆湇鍔″櫒";
+    const name = connection.name || connection.alias || connection.host || "未命名服务器";
     const target = `${connection.username || "user"}@${connection.host || "host"}`;
 
-    text.textContent = `${name} 路 ${target}`;
+    text.textContent = `${name} · ${target}`;
 
     const handleCancel = () => {
       dialog.returnValue = "cancel";
@@ -816,7 +816,7 @@ document.querySelector("#saveServer").addEventListener("click", async (event) =>
     setStatus("服务器已保存到列表。", connectionState());
     closeServerDrawer();
   } catch (error) {
-    setStatus(`淇濆瓨鏈嶅姟鍣ㄥけ璐ワ細${error}`, "error");
+    setStatus(`保存服务器失败：${error}`, "error");
   } finally {
     setBusy(button, false);
   }
