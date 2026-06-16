@@ -1476,9 +1476,12 @@ kbd,
 }
 
 .file-list-size {
+  overflow: hidden;
   color: var(--tokyo-comment);
   font-size: 11px;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .transfer-queue {

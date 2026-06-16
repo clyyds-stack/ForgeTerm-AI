@@ -411,7 +411,9 @@ function createFileListRow({ side, entry, path }) {
 
   const size = document.createElement("span");
   size.className = "file-list-size";
-  size.textContent = entry.kind === "dir" ? "-" : formatFileSize(entry.size);
+  size.textContent = entry.kind === "dir" && side === "local" && fileManagerState.localPath === WINDOWS_HOME_PATH
+    ? entryTargetPath(entry, path)
+    : entry.kind === "dir" ? "-" : formatFileSize(entry.size);
 
   row.replaceChildren(icon, name, meta, size);
   row.addEventListener("click", async () => {
@@ -503,7 +505,7 @@ async function loadLocalDirectory(path = ".") {
     fileManagerState.localPath = listing.path || path;
     if ((listing.path || path) === WINDOWS_HOME_PATH) {
       fileManagerState.localPlaces = listing.entries || [];
-      fileManagerState.localEntries = [];
+      fileManagerState.localEntries = listing.entries || [];
     } else {
       fileManagerState.localEntries = listing.entries || [];
     }
