@@ -1110,7 +1110,8 @@ kbd,
   background: var(--tokyo-bg);
 }
 
-.command-dialog {
+.command-dialog,
+.confirm-dialog {
   width: min(620px, calc(100vw - 32px));
   border: 1px solid var(--tokyo-bg-hl);
   border-radius: 8px;
@@ -1121,15 +1122,36 @@ kbd,
   overscroll-behavior: contain;
 }
 
-.command-dialog::backdrop {
+.confirm-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.command-dialog::backdrop,
+.confirm-dialog::backdrop {
   background: rgba(10, 10, 18, 0.72);
 }
 
-.command-dialog form {
+.command-dialog form,
+.confirm-dialog form {
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 20px;
+}
+
+.confirm-dialog .dialog-kicker {
+  color: var(--tokyo-red);
+}
+
+.confirm-dialog .dialog-explanation {
+  border: 1px solid rgba(122, 162, 247, 0.22);
+  border-radius: 6px;
+  padding: 10px 12px;
+  color: var(--tokyo-comment);
+  background: rgba(22, 22, 30, 0.76);
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .dialog-kicker {
@@ -1197,6 +1219,18 @@ kbd,
   border-radius: 5px;
   padding: 0 16px;
   background: var(--tokyo-bg);
+}
+
+.dialog-actions .danger-action {
+  border-color: rgba(247, 118, 142, 0.46);
+  color: var(--tokyo-red);
+  background: rgba(247, 118, 142, 0.12);
+}
+
+.dialog-actions .danger-action:hover,
+.dialog-actions .danger-action:focus-visible {
+  border-color: rgba(247, 118, 142, 0.72);
+  background: rgba(247, 118, 142, 0.2);
 }
 
 .dialog-actions button:disabled {
