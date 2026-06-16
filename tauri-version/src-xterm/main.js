@@ -201,7 +201,7 @@ async function connectWithServerProfile(connection = {}) {
   await runtime.connect(
     {
       host,
-      port: String(connection.port || 22),
+      port: Number(connection.port || 22) || 22,
       username,
       password
     },
