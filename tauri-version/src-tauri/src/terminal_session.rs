@@ -2,7 +2,7 @@ use ai_operations_assistant::terminal_output_contains_password_prompt;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
@@ -351,21 +351,40 @@ fn run_ssh_capture(
         .master
         .take_writer()
         .map_err(|error| format!("无法写入文件列表 PTY: {error}"))?;
+    let (output_tx, output_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buffer = [0_u8; 4096];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => {
+                    let _ = output_tx.send(Ok(None));
+                    break;
+                }
+                Ok(size) => {
+                    let text = String::from_utf8_lossy(&buffer[..size]).to_string();
+                    if output_tx.send(Ok(Some(text))).is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let _ = output_tx.send(Err(error.to_string()));
+                    break;
+                }
+            }
+        }
+    });
+
     let start = Instant::now();
     let mut password_sent = false;
     let mut output = String::new();
-    let mut buffer = [0_u8; 4096];
-
     loop {
         if start.elapsed() > timeout {
             let _ = child.kill();
             return Err("读取远程目录超时".to_string());
         }
 
-        match reader.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(size) => {
-                let text = String::from_utf8_lossy(&buffer[..size]).to_string();
+        match output_rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(Ok(Some(text))) => {
                 if !config.password.is_empty()
                     && !password_sent
                     && terminal_output_contains_password_prompt(&text)
@@ -379,7 +398,14 @@ fn run_ssh_capture(
                     break;
                 }
             }
-            Err(error) => return Err(format!("读取远程目录失败: {error}")),
+            Ok(Ok(None)) => break,
+            Ok(Err(error)) => return Err(format!("读取远程目录失败: {error}")),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if child.try_wait().map_err(|error| error.to_string())?.is_some() {
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
 

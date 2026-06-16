@@ -75,27 +75,32 @@ struct RemoteDirectoryListRequest {
 }
 
 #[tauri::command]
-fn terminal_connect(
+async fn terminal_connect(
     app: tauri::AppHandle,
     state: State<'_, Arc<TerminalSessionManager>>,
     config: TerminalConnectConfig,
 ) -> Result<u64, String> {
-    let recent_connection = RecentConnectionInput {
-        name: String::new(),
-        host: config.host.clone(),
-        port: config.port,
-        username: config.username.clone(),
-        password: config.password.clone(),
-        protected_password: protect_optional_secret(&config.password)?,
-        key_path: config.key_path.clone(),
-        proxy_jump: config.proxy_jump.clone(),
-        connected_at: current_timestamp(),
-    };
-    let session_id = state.inner().connect(app, config)?;
-    let mut memory = load_local_operations_memory().unwrap_or_default();
-    memory.record_recent_connection(recent_connection);
-    save_local_operations_memory(&memory)?;
-    Ok(session_id)
+    let manager = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let recent_connection = RecentConnectionInput {
+            name: String::new(),
+            host: config.host.clone(),
+            port: config.port,
+            username: config.username.clone(),
+            password: config.password.clone(),
+            protected_password: protect_optional_secret(&config.password)?,
+            key_path: config.key_path.clone(),
+            proxy_jump: config.proxy_jump.clone(),
+            connected_at: current_timestamp(),
+        };
+        let session_id = manager.connect(app, config)?;
+        let mut memory = load_local_operations_memory().unwrap_or_default();
+        memory.record_recent_connection(recent_connection);
+        save_local_operations_memory(&memory)?;
+        Ok(session_id)
+    })
+    .await
+    .map_err(|error| format!("连接任务失败: {error}"))?
 }
 
 #[tauri::command]
@@ -121,19 +126,28 @@ fn terminal_disconnect(state: State<'_, Arc<TerminalSessionManager>>) -> Result<
 }
 
 #[tauri::command]
-fn remote_directory_list(
+async fn remote_directory_list(
     state: State<'_, Arc<TerminalSessionManager>>,
     request: RemoteDirectoryListRequest,
 ) -> Result<RemoteDirectoryListing, String> {
-    state.list_directory(request.path)
+    let manager = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || manager.list_directory(request.path))
+        .await
+        .map_err(|error| format!("读取远程目录任务失败: {error}"))?
 }
 
 #[tauri::command]
-fn server_metrics_current(
+async fn server_metrics_current(
     state: State<'_, Arc<TerminalSessionManager>>,
 ) -> Result<ServerMetrics, String> {
-    let output = state.run_capture_command(server_metrics_collection_command(), Duration::from_secs(15))?;
-    ServerMetrics::parse(&output)
+    let manager = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let output =
+            manager.run_capture_command(server_metrics_collection_command(), Duration::from_secs(15))?;
+        ServerMetrics::parse(&output)
+    })
+    .await
+    .map_err(|error| format!("读取服务器状态任务失败: {error}"))?
 }
 
 #[tauri::command]
