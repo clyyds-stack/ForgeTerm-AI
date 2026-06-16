@@ -77,6 +77,7 @@ test("terminal layout uses a dual-pane file manager", () => {
   assert.equal(html.includes('id="localFileList"'), true);
   assert.equal(html.includes('id="remoteFileList"'), true);
   assert.equal(html.includes('id="localPathInput"'), true);
+  assert.equal(html.includes('value="windows://home"'), true);
   assert.equal(html.includes('id="remotePathInput"'), true);
   assert.equal(html.includes('id="refreshRemoteFiles"'), true);
   assert.equal(html.includes('id="refreshLocalFiles"'), true);

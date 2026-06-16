@@ -147,10 +147,16 @@ async fn remote_directory_list(
 #[tauri::command]
 fn local_directory_list(request: LocalDirectoryListRequest) -> Result<RemoteDirectoryListing, String> {
     let requested = if request.path.trim().is_empty() {
-        ".".to_string()
+        default_local_directory_path()
     } else {
         request.path.trim().to_string()
     };
+    if requested == "windows://home" {
+        return Ok(RemoteDirectoryListing {
+            path: requested,
+            entries: windows_home_entries(),
+        });
+    }
     let path = PathBuf::from(&requested);
     let entries = fs::read_dir(&path)
         .map_err(|error| format!("读取本地目录失败: {error}"))?
@@ -185,6 +191,55 @@ fn local_directory_list(request: LocalDirectoryListRequest) -> Result<RemoteDire
         path: path.to_string_lossy().to_string(),
         entries,
     })
+}
+
+fn default_local_directory_path() -> String {
+    if cfg!(windows) {
+        "windows://home".to_string()
+    } else {
+        ".".to_string()
+    }
+}
+
+fn windows_home_entries() -> Vec<terminal_session::RemoteDirectoryEntry> {
+    let mut entries = Vec::new();
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        for (name, path) in [
+            ("桌面", "Desktop"),
+            ("下载", "Downloads"),
+            ("文档", "Documents"),
+            ("图片", "Pictures"),
+            ("视频", "Videos"),
+            ("音乐", "Music"),
+        ] {
+            let full_path = PathBuf::from(&user_profile).join(path);
+            if full_path.exists() {
+                entries.push(local_shortcut_entry(name, full_path));
+            }
+        }
+        entries.push(local_shortcut_entry("用户目录", PathBuf::from(user_profile)));
+    }
+
+    for drive in b'A'..=b'Z' {
+        let root = format!("{}:\\", drive as char);
+        if PathBuf::from(&root).exists() {
+            entries.push(local_shortcut_entry(&format!("{} 盘", drive as char), PathBuf::from(root)));
+        }
+    }
+
+    entries
+}
+
+fn local_shortcut_entry(
+    name: &str,
+    path: PathBuf,
+) -> terminal_session::RemoteDirectoryEntry {
+    terminal_session::RemoteDirectoryEntry {
+        name: name.to_string(),
+        kind: "dir".to_string(),
+        size: 0,
+        modified_at: path.to_string_lossy().to_string(),
+    }
 }
 
 #[tauri::command]

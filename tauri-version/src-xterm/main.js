@@ -66,7 +66,7 @@ let serverListState = {
 };
 const FILE_RENDER_LIMIT = 500;
 const fileManagerState = {
-  localPath: ".",
+  localPath: "windows://home",
   remotePath: "/",
   selectedLocal: null,
   selectedRemote: null,
@@ -401,7 +401,7 @@ function createFileListRow({ side, entry, path }) {
   row.replaceChildren(icon, name, meta);
   row.addEventListener("click", async () => {
     if (entry.kind === "dir") {
-      if (side === "local") await loadLocalDirectory(path);
+      if (side === "local") await loadLocalDirectory(entry.modifiedAt || entry.modified_at || path);
       if (side === "remote") await loadRemoteDirectory(path);
       return;
     }
@@ -1012,7 +1012,7 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
 });
 
 showToolPanel("sftp", { silent: true });
-loadLocalDirectory(".");
+loadLocalDirectory(fileManagerState.localPath);
 
 function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {
   openAiPanel();

@@ -81,6 +81,17 @@ async function previewInvokeCommand(command, args = {}) {
   }
 
   if (command === "local_directory_list") {
+    if ((args.request?.path || "") === "windows://home") {
+      return {
+        path: "windows://home",
+        entries: [
+          { name: "桌面", kind: "dir", size: 0, modifiedAt: "C:\\Users\\CHENLEI\\Desktop" },
+          { name: "下载", kind: "dir", size: 0, modifiedAt: "C:\\Users\\CHENLEI\\Downloads" },
+          { name: "文档", kind: "dir", size: 0, modifiedAt: "C:\\Users\\CHENLEI\\Documents" },
+          { name: "C 盘", kind: "dir", size: 0, modifiedAt: "C:\\" }
+        ]
+      };
+    }
     return {
       path: args.request?.path || ".",
       entries: [
