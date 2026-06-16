@@ -61,12 +61,13 @@ test("terminal layout includes actionable operation tools", () => {
   assert.equal(html.includes('id="executeToolCommand"'), true);
 });
 
-test("terminal layout opens file manager by default", () => {
+test("terminal layout keeps file manager docked by default", () => {
   const html = renderHtml();
 
-  assert.equal(html.includes('<section class="tool-panel" id="toolPanel">'), true);
+  assert.equal(html.includes('<section class="tool-panel" id="toolPanel" hidden>'), true);
   assert.equal(html.includes('<div class="file-manager" id="sftpTool">'), true);
   assert.equal(html.includes('id="toolPanelTitle"'), true);
+  assert.equal(html.includes('<summary data-action="open-sftp">'), true);
 });
 
 test("terminal layout uses a dual-pane file manager", () => {

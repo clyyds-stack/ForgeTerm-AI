@@ -856,7 +856,6 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
   );
 });
 
-showToolPanel("sftp", { silent: true });
 fileManager.loadLocalDirectory(fileManager.state.localPath);
 
 function showFeatureNotice(featureName, recovery = "该功能界面已预留，后续会接入真实后端能力。") {

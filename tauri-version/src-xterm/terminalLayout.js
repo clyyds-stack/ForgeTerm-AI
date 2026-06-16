@@ -189,9 +189,9 @@ const terminalLayout = `
 
     <section class="workspace-dock" aria-label="工作区面板">
       <details class="dock-panel">
-        <summary><span>⌄</span><span>文件管理</span><span class="dock-spacer"></span><span class="dock-open-indicator" aria-hidden="true">↗</span></summary>
+        <summary data-action="open-sftp"><span>⌄</span><span>文件管理</span><span class="dock-spacer"></span><span class="dock-open-indicator" aria-hidden="true">↗</span></summary>
       </details>
-      <section class="tool-panel" id="toolPanel">
+      <section class="tool-panel" id="toolPanel" hidden>
         <div class="tool-panel-header">
           <div>
             <div class="context-label" id="toolPanelTitle">文件管理</div>
