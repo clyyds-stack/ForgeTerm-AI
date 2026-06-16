@@ -955,7 +955,6 @@ document.querySelectorAll("[data-action]").forEach((button) => {
       return;
     }
     if (action === "open-sftp") {
-      document.querySelectorAll(".dock-panel")[1]?.setAttribute("open", "");
       showFeatureNotice("文件传输", "SFTP 面板已展开。当前版本先保留入口，后续可接入远程文件浏览和传输。");
       return;
     }
@@ -968,7 +967,6 @@ document.querySelectorAll("[data-action]").forEach((button) => {
       return;
     }
     if (action === "refresh-status") {
-      document.querySelectorAll(".dock-panel")[0]?.setAttribute("open", "");
       setStatus(runtime.isConnected() ? "\u5df2\u5237\u65b0\u670d\u52a1\u5668\u72b6\u6001\u5165\u53e3" : "\u672a\u8fde\u63a5\uff0c\u65e0\u6cd5\u8bfb\u53d6\u670d\u52a1\u5668\u72b6\u6001", runtime.isConnected() ? "connected" : "warning");
     }
   });

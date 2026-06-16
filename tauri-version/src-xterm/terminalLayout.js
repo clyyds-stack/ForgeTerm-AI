@@ -211,9 +211,6 @@ const terminalLayout = `
 
     <section class="workspace-dock" aria-label="工作区面板">
       <details class="dock-panel">
-        <summary><span>⌃</span><span>服务器状态</span><span class="dock-spacer"></span><select aria-label="刷新间隔"><option>30 秒</option></select><button type="button" data-action="refresh-status">⟳</button></summary>
-      </details>
-      <details class="dock-panel">
         <summary><span>⌃</span><span>文件管理</span><span class="dock-spacer"></span><button type="button" data-action="open-sftp">↗</button></summary>
       </details>
       <section class="tool-panel" id="toolPanel">

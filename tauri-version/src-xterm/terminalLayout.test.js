@@ -73,6 +73,7 @@ test("terminal layout opens file manager by default", () => {
   assert.equal(html.includes('<section class="tool-panel" id="toolPanel">'), true);
   assert.equal(html.includes('<div class="file-manager" id="sftpTool">'), true);
   assert.equal(html.includes('<div class="context-label" id="toolPanelTitle">文件管理</div>'), true);
+  assert.equal(html.includes("<span>服务器状态</span>"), false);
 });
 
 test("terminal layout labels file action as file management", () => {
