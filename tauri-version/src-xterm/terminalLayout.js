@@ -95,8 +95,6 @@ const terminalLayout = `
 
     <div class="sidebar-actions">
       <div class="actions-title">操作</div>
-      <button class="sidebar-action" type="button" data-action="quick-command"><span>⚡</span><span>快速命令</span><kbd>Ctrl+K</kbd></button>
-      <button class="sidebar-action" type="button" data-action="open-sftp"><span>▣</span><span>文件管理</span></button>
       <button class="sidebar-action" type="button" data-action="open-tunnels"><span>⇄</span><span>隧道</span></button>
       <button class="sidebar-action" type="button" data-action="open-snippets"><span>&gt;_</span><span>命令片段</span></button>
       <button class="sidebar-action" id="toggleAiConfig" type="button" aria-controls="aiConfigDetails" aria-expanded="false">

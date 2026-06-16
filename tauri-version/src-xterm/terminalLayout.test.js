@@ -61,6 +61,14 @@ test("terminal layout includes actionable operation tools", () => {
   assert.equal(html.includes('id="executeToolCommand"'), true);
 });
 
+test("terminal sidebar does not duplicate quick command or file manager entries", () => {
+  const html = renderHtml();
+
+  assert.equal(html.includes('class="sidebar-action" type="button" data-action="quick-command"'), false);
+  assert.equal(html.includes('class="sidebar-action" type="button" data-action="open-sftp"'), false);
+  assert.equal(html.includes('<summary data-action="open-sftp">'), true);
+});
+
 test("terminal layout keeps file manager docked by default", () => {
   const html = renderHtml();
 
