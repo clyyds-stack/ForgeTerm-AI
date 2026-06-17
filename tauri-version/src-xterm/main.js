@@ -647,20 +647,15 @@ function prepareNewServer() {
 fileManager.bindEvents();
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", toolPanelView.buildTunnelCommand);
 
-document.querySelectorAll('[data-action="open-sftp"], [data-action="open-tunnels"]').forEach((button) => {
+document.querySelectorAll('[data-action="open-tunnels"]').forEach((button) => {
   button.addEventListener(
     "click",
     (event) => {
       const action = event.currentTarget.dataset.action;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (action === "open-sftp") {
-        toolPanelView.show("sftp");
-        fileManager.loadRemoteDirectory("/");
-        return;
-      }
       if (action === "open-tunnels") {
-        toolPanelView.show("tunnel");
+        toolPanelView.showTunnel();
         toolPanelView.buildTunnelCommand();
       }
     },

@@ -1208,6 +1208,7 @@ kbd,
 }
 
 .file-manager {
+  position: relative;
   margin-bottom: 10px;
 }
 
@@ -1490,63 +1491,62 @@ kbd,
   white-space: nowrap;
 }
 
-.transfer-queue {
-  border: 1px solid var(--tokyo-bg-hl);
-  border-top: 0;
-  border-radius: 0 0 8px 8px;
-  padding: 10px;
-  background: #151722;
+.transfer-toast {
+  position: absolute;
+  top: 36px;
+  right: 10px;
+  z-index: 8;
+  width: min(360px, calc(100% - 20px));
+  border: 1px solid #9aa4b2;
+  border-radius: 3px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+  padding: 8px 10px;
+  color: #111827;
+  background: #f7f9fb;
 }
 
-.transfer-queue > div:first-child {
+.transfer-toast[hidden] {
+  display: none;
+}
+
+.transfer-toast-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  color: var(--tokyo-comment);
-  font-size: 11px;
-}
-
-.transfer-queue strong {
-  color: var(--tokyo-fg-strong);
+  gap: 10px;
+  margin-bottom: 5px;
   font-size: 12px;
 }
 
-.transfer-queue-list .empty-note {
-  padding: 8px 10px;
+.transfer-toast-title strong {
+  font-size: 12px;
 }
 
-.transfer-preview-row {
-  min-height: 30px;
-  display: grid;
-  grid-template-columns: 86px minmax(0, 1fr) 48px;
-  gap: 8px;
-  align-items: center;
-  border-top: 1px solid rgba(41, 46, 66, 0.7);
-  padding: 6px 2px;
-  color: var(--tokyo-comment);
+.transfer-toast-title span,
+.transfer-toast-command {
+  color: #4b5563;
   font-size: 11px;
 }
 
-.transfer-preview-row:first-child {
-  border-top: 0;
-}
-
-.transfer-preview-row strong {
-  color: var(--tokyo-fg-strong);
-}
-
-.transfer-preview-row span {
+.transfer-toast-command {
   overflow: hidden;
+  margin-bottom: 7px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.transfer-preview-row em {
-  color: var(--tokyo-comment);
-  font-style: normal;
-  text-align: right;
+.transfer-toast-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #d7dce3;
+}
+
+.transfer-toast-progress span {
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: #2563eb;
 }
 
 .file-list-limit-note {
@@ -1826,32 +1826,6 @@ kbd,
 
 .file-list-meta {
   text-align: right;
-}
-
-.transfer-queue {
-  border: 0;
-  border-radius: 0;
-  padding: 5px 8px;
-  background: #eef1f5;
-}
-
-.transfer-queue > div:first-child {
-  margin-bottom: 4px;
-  color: #4b5563;
-}
-
-.transfer-queue strong,
-.transfer-preview-row strong {
-  color: #111827;
-}
-
-.transfer-preview-row {
-  border-top-color: #c7ced8;
-  color: #4b5563;
-}
-
-.transfer-preview-row em {
-  color: #4b5563;
 }
 
 .file-list-limit-note {

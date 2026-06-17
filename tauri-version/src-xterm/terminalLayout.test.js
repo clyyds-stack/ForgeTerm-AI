@@ -101,7 +101,8 @@ test("terminal layout uses a FinalShell-style remote-first file manager", () => 
   assert.equal(html.includes('id="uploadSelectedFile"'), true);
   assert.equal(html.includes('id="downloadSelectedFile"'), true);
   assert.equal(html.includes('id="syncFilePanels"'), true);
-  assert.equal(html.includes('id="transferQueueList"'), true);
+  assert.equal(html.includes('id="transferToast"'), true);
+  assert.equal(html.includes('id="transferQueueList"'), false);
   assert.equal(html.includes("<span>修改时间</span>"), true);
   assert.equal(html.includes("<span>权限</span>"), true);
   assert.equal(html.includes("<span>用户/组</span>"), true);

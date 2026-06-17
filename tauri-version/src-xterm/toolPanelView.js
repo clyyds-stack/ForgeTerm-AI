@@ -1,35 +1,21 @@
 export function createToolPanelView({ value, setStatus, connectionState, currentServerTarget, fitTerminal }) {
-  function setOpen(open) {
+  function openPanel() {
     const panel = document.querySelector("#toolPanel");
     if (!panel) return;
-    panel.hidden = !open;
+    panel.hidden = false;
     setTimeout(fitTerminal, 80);
   }
 
-  function show(kind, options = {}) {
-    const tools = {
-      sftp: {
-        title: "文件管理",
-        subtitle: "浏览当前 SSH 服务器文件目录",
-        panel: "#sftpTool"
-      },
-      tunnel: {
-        title: "隧道",
-        subtitle: "生成 SSH 端口转发命令",
-        panel: "#tunnelTool"
-      }
-    };
-    const config = tools[kind];
-    if (!config) return;
-    document.querySelector("#toolPanelTitle").textContent = config.title;
-    document.querySelector("#toolPanelSubtitle").textContent = config.subtitle;
+  function showTunnel() {
+    document.querySelector("#toolPanelTitle").textContent = "隧道";
+    document.querySelector("#toolPanelSubtitle").textContent = "生成 SSH 端口转发命令";
     document.querySelectorAll("#sftpTool, #tunnelTool").forEach((panel) => {
-      panel.hidden = `#${panel.id}` !== config.panel;
+      panel.hidden = panel.id !== "tunnelTool";
     });
     const toolPanel = document.querySelector("#toolPanel");
-    if (toolPanel) toolPanel.dataset.activeTool = kind;
-    setOpen(true);
-    if (!options.silent) setStatus(`${config.title} 已打开`, connectionState());
+    if (toolPanel) toolPanel.dataset.activeTool = "tunnel";
+    openPanel();
+    setStatus("隧道已打开", connectionState());
   }
 
   function buildTunnelCommand() {
@@ -43,7 +29,6 @@ export function createToolPanelView({ value, setStatus, connectionState, current
 
   return {
     buildTunnelCommand,
-    setOpen,
-    show
+    showTunnel
   };
 }

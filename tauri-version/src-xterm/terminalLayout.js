@@ -229,10 +229,7 @@ const terminalLayout = `
               </div>
             </section>
           </div>
-          <section class="transfer-queue" aria-labelledby="transferQueueTitle">
-            <div><strong id="transferQueueTitle">传输队列</strong><span>上传、下载和同步任务会显示在这里</span></div>
-            <div id="transferQueueList" class="transfer-queue-list"><div class="empty-note">暂无传输任务</div></div>
-          </section>
+          <aside class="transfer-toast" id="transferToast" aria-live="polite" hidden></aside>
         </div>
         <div class="tool-form tunnel-form" id="tunnelTool" hidden>
           <label>本地端口 <input id="tunnelLocalPort" placeholder="8080" /></label>

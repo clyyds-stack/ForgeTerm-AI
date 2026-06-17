@@ -86,46 +86,29 @@ export function createFileManager({
     selectedLocal: null,
     selectedRemote: null,
     localEntries: [],
-    remoteEntries: [],
-    transferPreviews: []
+    remoteEntries: []
   };
 
-  function addTransferPreview(label, command) {
-    state.transferPreviews = [
-      {
-        label,
-        command,
-        createdAt: new Date().toLocaleTimeString("zh-CN", {
-          hour: "2-digit",
-          minute: "2-digit"
-        })
-      },
-      ...state.transferPreviews
-    ].slice(0, 4);
-    renderTransferQueue();
-  }
+  function showTransferToast(label, command) {
+    const toast = document.querySelector("#transferToast");
+    if (!toast) return;
 
-  function renderTransferQueue() {
-    const list = document.querySelector("#transferQueueList");
-    if (!list) return;
-    if (!state.transferPreviews.length) {
-      setElementNote(list, "暂无传输任务");
-      return;
-    }
-    list.replaceChildren(
-      ...state.transferPreviews.map((item) => {
-        const row = document.createElement("div");
-        row.className = "transfer-preview-row";
-        const title = document.createElement("strong");
-        title.textContent = item.label;
-        const command = document.createElement("span");
-        command.textContent = item.command;
-        const time = document.createElement("em");
-        time.textContent = item.createdAt;
-        row.replaceChildren(title, command, time);
-        return row;
-      })
-    );
+    toast.innerHTML = `
+      <div class="transfer-toast-title">
+        <strong>${label}</strong>
+        <span>准备中</span>
+      </div>
+      <div class="transfer-toast-command"></div>
+      <div class="transfer-toast-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35">
+        <span></span>
+      </div>
+    `;
+    toast.querySelector(".transfer-toast-command").textContent = command;
+    toast.hidden = false;
+    window.clearTimeout(showTransferToast.hideTimer);
+    showTransferToast.hideTimer = window.setTimeout(() => {
+      toast.hidden = true;
+    }, 5200);
   }
 
   function createFileListRow({ side, entry, path }) {
@@ -230,7 +213,6 @@ export function createFileManager({
     renderFilePanel("local");
     renderFilePanel("remote");
     renderRemoteTree();
-    renderTransferQueue();
   }
 
   function renderRemoteTree() {
@@ -285,7 +267,7 @@ export function createFileManager({
     const remotePath = quoteShellValue(state.selectedRemote?.path || value("remotePathInput"));
     const remote = `${username}@${host || "host"}:${remotePath || "/tmp/file"}`;
     const command = direction === "download" ? `scp ${remote} ${localPath || "."}` : `scp ${localPath || "./file"} ${remote}`;
-    addTransferPreview(direction === "download" ? "下载预览" : "上传预览", command);
+    showTransferToast(direction === "download" ? "下载任务" : "上传任务", command);
   }
 
   function buildSyncCommand() {
@@ -293,7 +275,7 @@ export function createFileManager({
     const localPath = quoteShellValue(value("localPathInput") || state.localPath || ".");
     const remotePath = quoteShellValue(value("remotePathInput") || state.remotePath || "/");
     const command = `rsync -av ${localPath}/ ${username}@${host || "host"}:${remotePath}/`;
-    addTransferPreview("同步预览", command);
+    showTransferToast("同步任务", command);
     setStatus("已生成同步命令；如需删除远程多余文件，请手动追加 --delete 并确认风险。", "warning");
   }
 
