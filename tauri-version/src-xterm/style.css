@@ -1424,37 +1424,6 @@ kbd {
   font-family: "Microsoft YaHei UI", "Segoe UI", Arial, sans-serif;
 }
 
-.finalshell-file-tabs {
-  min-height: 27px;
-  display: flex;
-  align-items: center;
-  gap: 0;
-  border-bottom: 1px solid #aeb7c2;
-  padding: 0 6px;
-  background: linear-gradient(#edf0f4, #d9dee5);
-}
-
-.finalshell-file-tabs button,
-.finalshell-file-tabs > span:not(.file-tab-spacer) {
-  min-height: 24px;
-  border: 1px solid #aeb7c2;
-  border-bottom: 0;
-  border-radius: 3px 3px 0 0;
-  padding: 0 14px;
-  color: #374151;
-  background: #d8dee6;
-  font-size: 12px;
-}
-
-.finalshell-file-tabs button.is-active {
-  color: #0f172a;
-  background: #f7f9fb;
-}
-
-.file-tab-spacer {
-  flex: 1;
-}
-
 .finalshell-file-toolbar {
   min-height: 34px;
   display: grid;

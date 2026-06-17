@@ -191,12 +191,6 @@ const terminalLayout = `
           </div>
         </div>
         <div class="file-manager" id="sftpTool">
-          <div class="finalshell-file-tabs" role="tablist" aria-label="文件工具">
-            <button class="is-active" type="button" role="tab" aria-selected="true">文件</button>
-            <button type="button" role="tab" aria-selected="false">命令</button>
-            <span class="file-tab-spacer"></span>
-            <span>文件管理</span>
-          </div>
           <div class="finalshell-file-toolbar">
             <label class="file-path-field toolbar-path"><span id="fileServerTitle">/</span><input id="remotePathInput" name="remotePath" value="/" autocomplete="off" /></label>
             <div class="file-transfer-actions" id="remoteFileActions" aria-label="文件传输操作">

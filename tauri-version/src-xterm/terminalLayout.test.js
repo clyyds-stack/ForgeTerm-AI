@@ -84,7 +84,7 @@ test("terminal layout uses a FinalShell-style remote-only file manager", () => {
   const html = renderHtml();
 
   assert.equal(html.includes('id="fileServerTitle"'), true);
-  assert.equal(html.includes('class="finalshell-file-tabs"'), true);
+  assert.equal(html.includes('class="finalshell-file-tabs"'), false);
   assert.equal(html.includes('class="finalshell-file-toolbar"'), true);
   assert.equal(html.includes('class="finalshell-file-manager"'), true);
   assert.equal(html.includes('id="remoteFileList"'), true);
