@@ -1171,17 +1171,6 @@ kbd {
   justify-content: flex-end;
 }
 
-.file-pane-toolbar button {
-  min-height: 30px;
-  border: 1px solid var(--tokyo-bg-hl);
-  border-radius: 6px;
-  padding: 0 10px;
-  color: var(--tokyo-fg);
-  background: var(--tokyo-selection);
-  font-size: 12px;
-  font-weight: 800;
-}
-
 .finalshell-file-manager {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -1461,14 +1450,6 @@ kbd {
   flex-wrap: nowrap;
 }
 
-.file-toolbar-status {
-  overflow: hidden;
-  color: #4b5563;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .finalshell-file-toolbar button {
   min-height: 24px;
   border: 1px solid #aeb7c2;
@@ -1509,9 +1490,6 @@ kbd {
   gap: 2px;
   padding: 5px;
   background: #f4f6f8;
-}
-
-.remote-tree {
   border-right-color: #c7ced8;
 }
 
@@ -1644,9 +1622,6 @@ kbd {
     border-bottom: 1px solid var(--tokyo-bg-hl);
   }
 
-  .local-place {
-    flex: 0 0 auto;
-  }
 }
 
 .statusbar {
