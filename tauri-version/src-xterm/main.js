@@ -269,6 +269,9 @@ function bindDockResizer() {
     };
 
     const handleEnd = () => {
+      if (resizer.hasPointerCapture(event.pointerId)) {
+        resizer.releasePointerCapture(event.pointerId);
+      }
       resizer.removeEventListener("pointermove", handleMove);
       resizer.removeEventListener("pointerup", handleEnd);
       resizer.removeEventListener("pointercancel", handleEnd);
@@ -574,17 +577,17 @@ runtime = createTerminalWorkspaceRuntime({
   onServerActiveCount: (count) => setText("#serverActiveCount", count),
   onRecentConnections: renderServerList,
   onAiContext: updateAiContextPanel,
-    onConnectionChange: (isConnected) => {
-      if (isConnected) {
-        setCurrentServerSummary("已连接", runtime.currentTarget());
-        serverMetricsView.startAutoRefresh();
+  onConnectionChange: (isConnected) => {
+    if (isConnected) {
+      setCurrentServerSummary("已连接", runtime.currentTarget());
+      serverMetricsView.startAutoRefresh();
       fileManager.loadRemoteDirectory("/");
-    } else {
-      serverMetricsView.stopAutoRefresh();
-      setCurrentServerSummary();
-      serverMetricsView.update(null);
-      fileManager.clearRemote();
+      return;
     }
+    serverMetricsView.stopAutoRefresh();
+    setCurrentServerSummary();
+    serverMetricsView.update(null);
+    fileManager.clearRemote();
   },
   onAiConfigRequired: () => {
     setAiConfigExpanded(true);
