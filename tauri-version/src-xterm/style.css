@@ -381,22 +381,6 @@ select:focus-visible {
   box-shadow: inset 2px 0 0 var(--tokyo-blue);
 }
 
-.server-icon {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 7px;
-  color: var(--tokyo-comment);
-  background: var(--tokyo-bg-hl);
-}
-
-.server-icon.is-online {
-  color: var(--tokyo-green);
-  background: rgba(158, 206, 106, 0.11);
-}
-
-.server-copy,
 .server-list-item {
   min-width: 0;
 }
@@ -410,22 +394,6 @@ select:focus-visible {
   font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.server-host,
-.server-list-meta {
-  display: block;
-  overflow: hidden;
-  margin-top: 4px;
-  color: var(--tokyo-comment);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wifi-glyph {
-  color: var(--tokyo-green);
-  font-size: 13px;
 }
 
 .server-list-item {
@@ -635,12 +603,6 @@ input::placeholder {
   color: var(--tokyo-comment);
 }
 
-.field-grid {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 7px;
-}
-
 .button-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -759,14 +721,9 @@ button.primary:hover {
   background: var(--tokyo-bg-hl);
 }
 
-kbd,
-.api-status {
+kbd {
   color: var(--tokyo-comment);
   font: 10px/1 "Cascadia Mono", Consolas, monospace;
-}
-
-.api-status.enabled {
-  color: var(--tokyo-green);
 }
 
 .ai-config-summary {
@@ -885,10 +842,6 @@ kbd,
 .session-tab:hover {
   color: var(--tokyo-fg);
   background: var(--tokyo-bg-hl);
-}
-
-.tab-status.connected {
-  color: var(--tokyo-green);
 }
 
 .input-mode-indicator {
@@ -1195,18 +1148,6 @@ kbd,
   margin-bottom: 10px;
 }
 
-.file-server-title {
-  color: var(--tokyo-fg-strong);
-  font-size: 13px;
-  font-weight: 900;
-}
-
-.file-server-subtitle {
-  margin-top: 3px;
-  color: var(--tokyo-fg);
-  font-size: 12px;
-}
-
 .file-transfer-actions {
   display: flex;
   gap: 8px;
@@ -1344,11 +1285,6 @@ kbd,
   padding: 7px 8px 0;
 }
 
-.file-path-field.inline {
-  padding: 0;
-  border-bottom: 0;
-}
-
 .file-path-field input {
   min-width: 0;
   border: 1px solid var(--tokyo-bg-hl);
@@ -1389,13 +1325,6 @@ kbd,
 
 .local-compact-list {
   height: 88px;
-}
-
-.local-list-label {
-  padding: 3px 8px 0;
-  color: var(--tokyo-comment);
-  font-size: 10px;
-  font-weight: 800;
 }
 
 .local-upload-dropzone {
