@@ -676,23 +676,6 @@ button.primary:hover {
   background: var(--tokyo-cyan);
 }
 
-.server-add-row {
-  border-top: 1px solid var(--tokyo-bg-hl);
-  padding: 10px 12px;
-}
-
-.server-add-row button {
-  width: 100%;
-  min-height: 34px;
-  border-radius: 6px;
-  color: var(--tokyo-comment);
-}
-
-.server-add-row button:hover {
-  color: var(--tokyo-fg);
-  background: var(--tokyo-bg-hl);
-}
-
 .sidebar-actions {
   flex: 0 0 auto;
   border-top: 1px solid var(--tokyo-bg-hl);
