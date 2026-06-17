@@ -505,8 +505,7 @@ fileManager = createFileManager({
   setStatus,
   setElementNote,
   currentServerTarget,
-  connectionState,
-  setToolCommand: toolPanelView.setCommand
+  connectionState
 });
 
 serverMetricsView = createServerMetricsView({
@@ -647,16 +646,6 @@ function prepareNewServer() {
 
 fileManager.bindEvents();
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", toolPanelView.buildTunnelCommand);
-
-document.querySelector("#insertToolCommand")?.addEventListener("click", () => {
-  const command = value("toolCommandInput");
-  if (runtime.draftCommand(command)) toolPanelView.setOpen(false);
-});
-
-document.querySelector("#executeToolCommand")?.addEventListener("click", async () => {
-  const command = value("toolCommandInput");
-  if (await runtime.runCommand(command)) toolPanelView.setOpen(false);
-});
 
 document.querySelectorAll('[data-action="open-sftp"], [data-action="open-tunnels"]').forEach((button) => {
   button.addEventListener(

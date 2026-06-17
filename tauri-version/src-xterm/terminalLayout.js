@@ -241,8 +241,6 @@ const terminalLayout = `
           <label>模式 <select id="tunnelMode"><option value="local">本地转发 -L</option><option value="remote">远程转发 -R</option></select></label>
           <button type="button" id="buildTunnelCommand">生成隧道命令</button>
         </div>
-        <label class="tool-command-field">命令 <input id="toolCommandInput" autocomplete="off" /></label>
-        <div class="tool-actions"><button type="button" id="insertToolCommand">填入</button><button class="primary" type="button" id="executeToolCommand">执行</button></div>
       </section>
     </section>
 

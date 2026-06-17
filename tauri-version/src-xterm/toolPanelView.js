@@ -1,8 +1,4 @@
 export function createToolPanelView({ value, setStatus, connectionState, currentServerTarget, fitTerminal }) {
-  function setToolCommand(command) {
-    document.querySelector("#toolCommandInput").value = command;
-  }
-
   function setOpen(open) {
     const panel = document.querySelector("#toolPanel");
     if (!panel) return;
@@ -15,14 +11,12 @@ export function createToolPanelView({ value, setStatus, connectionState, current
       sftp: {
         title: "文件管理",
         subtitle: "浏览当前 SSH 服务器文件目录",
-        panel: "#sftpTool",
-        command: ""
+        panel: "#sftpTool"
       },
       tunnel: {
         title: "隧道",
         subtitle: "生成 SSH 端口转发命令",
-        panel: "#tunnelTool",
-        command: ""
+        panel: "#tunnelTool"
       }
     };
     const config = tools[kind];
@@ -34,7 +28,6 @@ export function createToolPanelView({ value, setStatus, connectionState, current
     });
     const toolPanel = document.querySelector("#toolPanel");
     if (toolPanel) toolPanel.dataset.activeTool = kind;
-    setToolCommand(config.command);
     setOpen(true);
     if (!options.silent) setStatus(`${config.title} 已打开`, connectionState());
   }
@@ -45,12 +38,11 @@ export function createToolPanelView({ value, setStatus, connectionState, current
     const remoteHost = value("tunnelRemoteHost") || "127.0.0.1";
     const remotePort = value("tunnelRemotePort") || "80";
     const flag = value("tunnelMode") === "remote" ? "-R" : "-L";
-    setToolCommand(`ssh -N ${flag} ${localPort}:${remoteHost}:${remotePort} ${username}@${host || "host"}`);
+    setStatus(`ssh -N ${flag} ${localPort}:${remoteHost}:${remotePort} ${username}@${host || "host"}`, connectionState());
   }
 
   return {
     buildTunnelCommand,
-    setCommand: setToolCommand,
     setOpen,
     show
   };

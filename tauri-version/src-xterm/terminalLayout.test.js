@@ -57,7 +57,7 @@ test("terminal layout includes actionable operation tools", () => {
   assert.equal(html.includes('id="quickCommandTool"'), false);
   assert.equal(html.includes('id="sftpTool"'), true);
   assert.equal(html.includes('id="tunnelTool"'), true);
-  assert.equal(html.includes('id="executeToolCommand"'), true);
+  assert.equal(html.includes('id="executeToolCommand"'), false);
 });
 
 test("terminal sidebar keeps only tunnel and AI settings actions", () => {

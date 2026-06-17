@@ -77,8 +77,7 @@ export function createFileManager({
   setStatus,
   setElementNote,
   currentServerTarget,
-  connectionState,
-  setToolCommand
+  connectionState
 }) {
   const state = {
     localPath: WINDOWS_HOME_PATH,
@@ -286,7 +285,6 @@ export function createFileManager({
     const remotePath = quoteShellValue(state.selectedRemote?.path || value("remotePathInput"));
     const remote = `${username}@${host || "host"}:${remotePath || "/tmp/file"}`;
     const command = direction === "download" ? `scp ${remote} ${localPath || "."}` : `scp ${localPath || "./file"} ${remote}`;
-    setToolCommand(command);
     addTransferPreview(direction === "download" ? "下载预览" : "上传预览", command);
   }
 
@@ -295,7 +293,6 @@ export function createFileManager({
     const localPath = quoteShellValue(value("localPathInput") || state.localPath || ".");
     const remotePath = quoteShellValue(value("remotePathInput") || state.remotePath || "/");
     const command = `rsync -av ${localPath}/ ${username}@${host || "host"}:${remotePath}/`;
-    setToolCommand(command);
     addTransferPreview("同步预览", command);
     setStatus("已生成同步命令；如需删除远程多余文件，请手动追加 --delete 并确认风险。", "warning");
   }

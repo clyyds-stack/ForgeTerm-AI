@@ -1179,8 +1179,7 @@ kbd,
   display: none;
 }
 
-.tool-form button,
-.tool-actions button {
+.tool-form button {
   min-height: 32px;
   border: 1px solid var(--tokyo-bg-hl);
   border-radius: 6px;
@@ -1191,8 +1190,7 @@ kbd,
   font-weight: 800;
 }
 
-.tool-form button:hover,
-.tool-actions button:hover {
+.tool-form button:hover {
   border-color: var(--tokyo-selection);
   background: var(--tokyo-bg-hl);
 }
@@ -1306,11 +1304,6 @@ kbd,
 .remote-tree button.is-selected {
   color: var(--tokyo-fg-strong);
   background: rgba(51, 70, 124, 0.6);
-}
-
-.tool-panel[data-active-tool="sftp"] .tool-command-field,
-.tool-panel[data-active-tool="sftp"] .tool-actions {
-  display: flex;
 }
 
 .file-pane {
@@ -1887,16 +1880,6 @@ kbd,
   .local-place {
     flex: 0 0 auto;
   }
-}
-
-.tool-command-field {
-  margin-bottom: 10px;
-}
-
-.tool-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .statusbar {
