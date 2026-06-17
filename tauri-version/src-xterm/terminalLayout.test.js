@@ -68,16 +68,16 @@ test("terminal sidebar keeps only tunnel and AI settings actions", () => {
   assert.equal(html.includes('class="sidebar-action" type="button" data-action="open-snippets"'), false);
   assert.equal(html.includes('class="sidebar-action" type="button" data-action="open-tunnels"'), true);
   assert.equal(html.includes('id="toggleAiConfig"'), true);
-  assert.equal(html.includes('<summary data-action="open-sftp">'), true);
+  assert.equal(html.includes('<summary data-action="open-sftp">'), false);
 });
 
 test("terminal layout keeps file manager docked by default", () => {
   const html = renderHtml();
 
-  assert.equal(html.includes('<section class="tool-panel" id="toolPanel" hidden>'), true);
+  assert.equal(html.includes('<section class="tool-panel" id="toolPanel" data-active-tool="sftp">'), true);
   assert.equal(html.includes('<div class="file-manager" id="sftpTool">'), true);
   assert.equal(html.includes('id="toolPanelTitle"'), true);
-  assert.equal(html.includes('<summary data-action="open-sftp">'), true);
+  assert.equal(html.includes('<summary data-action="open-sftp">'), false);
 });
 
 test("terminal layout uses a FinalShell-style remote-first file manager", () => {

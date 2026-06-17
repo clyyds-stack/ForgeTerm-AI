@@ -1,4 +1,4 @@
-export function createToolPanelView({ value, setStatus, connectionState, currentServerTarget, fitTerminal, focusTerminal }) {
+export function createToolPanelView({ value, setStatus, connectionState, currentServerTarget, fitTerminal }) {
   function setToolCommand(command) {
     document.querySelector("#toolCommandInput").value = command;
   }
@@ -48,15 +48,7 @@ export function createToolPanelView({ value, setStatus, connectionState, current
     setToolCommand(`ssh -N ${flag} ${localPort}:${remoteHost}:${remotePort} ${username}@${host || "host"}`);
   }
 
-  function bindClose() {
-    document.querySelector("#closeToolPanel")?.addEventListener("click", () => {
-      setOpen(false);
-      focusTerminal();
-    });
-  }
-
   return {
-    bindClose,
     buildTunnelCommand,
     setCommand: setToolCommand,
     setOpen,

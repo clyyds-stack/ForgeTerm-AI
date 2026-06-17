@@ -495,8 +495,7 @@ toolPanelView = createToolPanelView({
   setStatus,
   connectionState,
   currentServerTarget,
-  fitTerminal,
-  focusTerminal
+  fitTerminal
 });
 
 fileManager = createFileManager({
@@ -646,13 +645,7 @@ function prepareNewServer() {
   openServerDrawer();
 }
 
-document.querySelector("#closeToolPanel")?.addEventListener("click", () => {
-  setToolPanelOpen(false);
-  focusTerminal();
-});
-
 fileManager.bindEvents();
-toolPanelView.bindClose();
 document.querySelector("#buildTunnelCommand")?.addEventListener("click", toolPanelView.buildTunnelCommand);
 
 document.querySelector("#insertToolCommand")?.addEventListener("click", () => {

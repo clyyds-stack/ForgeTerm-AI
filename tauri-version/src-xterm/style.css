@@ -1148,44 +1148,6 @@ kbd,
   background: var(--tokyo-bg-dark);
 }
 
-.dock-panel {
-  border-bottom: 1px solid var(--tokyo-bg-hl);
-}
-
-.dock-panel summary {
-  height: 34px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 16px;
-  color: var(--tokyo-fg);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.dock-spacer {
-  flex: 1;
-}
-
-.dock-panel select,
-.dock-panel button,
-.dock-open-indicator {
-  width: auto;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--tokyo-bg-hl);
-  border-radius: 5px;
-  padding: 0 8px;
-  color: var(--tokyo-fg);
-  background: var(--tokyo-selection);
-  font-size: 11px;
-}
-
-.dock-panel[open] summary {
-  color: var(--tokyo-blue);
-}
-
 .tool-panel {
   min-height: 0;
   overflow: auto;
@@ -1609,29 +1571,6 @@ kbd,
   max-height: min(33vh, 300px);
   border-top-color: #9aa4b2;
   background: #eef1f5;
-}
-
-.dock-panel {
-  border-bottom-color: #aeb7c2;
-}
-
-.dock-panel summary {
-  height: 28px;
-  gap: 0;
-  padding: 0 8px;
-  color: #1f2937;
-  background: #dfe3e8;
-}
-
-.dock-panel summary > span:not(.dock-spacer):not(.dock-open-indicator),
-.dock-open-indicator {
-  height: 24px;
-  border: 1px solid #b8c0ca;
-  border-bottom-color: #f5f7fa;
-  border-radius: 3px 3px 0 0;
-  padding: 0 14px;
-  color: #1f2937;
-  background: #f4f6f8;
 }
 
 .tool-panel {

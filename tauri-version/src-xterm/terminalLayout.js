@@ -183,16 +183,12 @@ const terminalLayout = `
     </section>
 
     <section class="workspace-dock" aria-label="工作区面板">
-      <details class="dock-panel" open>
-        <summary data-action="open-sftp"><span>文件</span><span>命令</span><span class="dock-spacer"></span><span class="dock-open-indicator" aria-hidden="true">▴</span></summary>
-      </details>
-      <section class="tool-panel" id="toolPanel" hidden>
+      <section class="tool-panel" id="toolPanel" data-active-tool="sftp">
         <div class="tool-panel-header">
           <div>
             <div class="context-label" id="toolPanelTitle">文件管理</div>
             <div class="tool-panel-subtitle" id="toolPanelSubtitle">浏览当前 SSH 服务器文件目录</div>
           </div>
-          <button class="icon-button dark" id="closeToolPanel" type="button" aria-label="关闭工具面板">×</button>
         </div>
         <div class="file-manager" id="sftpTool">
           <div class="finalshell-file-tabs" role="tablist" aria-label="文件工具">
