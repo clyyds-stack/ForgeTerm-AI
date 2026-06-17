@@ -1,6 +1,7 @@
 :root {
   color-scheme: dark;
   --sidebar-width: 236px;
+  --dock-height: 300px;
   --tokyo-bg: #1a1b26;
   --tokyo-bg-dark: #16161e;
   --tokyo-bg-deep: #11111a;
@@ -1076,7 +1077,8 @@ kbd {
 
 .workspace-dock {
   min-height: 35px;
-  max-height: min(34vh, 320px);
+  height: var(--dock-height);
+  max-height: min(70vh, 720px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1090,6 +1092,20 @@ kbd {
   border-top: 1px solid var(--tokyo-bg-hl);
   padding: 8px 12px;
   background: var(--tokyo-bg-dark);
+}
+
+.dock-resizer {
+  flex: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--tokyo-bg-hl);
+  padding: 0;
+  cursor: ns-resize;
+  background: linear-gradient(to bottom, transparent 0 2px, rgba(122, 162, 247, 0.45) 2px 3px, transparent 3px);
+}
+
+.dock-resizer:focus-visible {
+  outline: 2px solid var(--tokyo-blue);
+  outline-offset: -2px;
 }
 
 .tool-panel[hidden] {
@@ -1402,9 +1418,14 @@ kbd {
 
 /* FinalShell-like compact SFTP panel. Kept scoped to the dock so the terminal stays dark. */
 .workspace-dock {
-  max-height: min(33vh, 300px);
+  max-height: min(70vh, 720px);
   border-top-color: #9aa4b2;
   background: #eef1f5;
+}
+
+.dock-resizer {
+  border-bottom-color: #aeb7c2;
+  background: linear-gradient(to bottom, #dce2ea 0 3px, #8d99aa 3px 4px, #eef1f5 4px);
 }
 
 .tool-panel {

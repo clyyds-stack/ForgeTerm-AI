@@ -75,6 +75,7 @@ test("terminal layout keeps file manager docked by default", () => {
   const html = renderHtml();
 
   assert.equal(html.includes('<section class="tool-panel" id="toolPanel" data-active-tool="sftp">'), true);
+  assert.equal(html.includes('id="dockResizer"'), true);
   assert.equal(html.includes('<div class="file-manager" id="sftpTool">'), true);
   assert.equal(html.includes('id="toolPanelTitle"'), true);
   assert.equal(html.includes('<summary data-action="open-sftp">'), false);

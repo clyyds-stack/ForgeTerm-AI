@@ -61,6 +61,10 @@ term.loadAddon(fit);
 term.open(terminalElement);
 fit.fit();
 
+const DOCK_HEIGHT_KEY = "ai-ops-terminal-dock-height";
+const MIN_DOCK_HEIGHT = 180;
+const MAX_DOCK_HEIGHT_RATIO = 0.7;
+
 let aiContextState = {};
 let runtime = null;
 let fileManager = null;
@@ -231,6 +235,50 @@ function fitTerminal() {
   fit.fit();
   updateTerminalSize();
   runtime?.resize(term.cols, term.rows);
+}
+
+function maxDockHeight() {
+  return Math.max(MIN_DOCK_HEIGHT, Math.floor(window.innerHeight * MAX_DOCK_HEIGHT_RATIO));
+}
+
+function setDockHeight(height) {
+  const nextHeight = Math.min(maxDockHeight(), Math.max(MIN_DOCK_HEIGHT, Math.round(height)));
+  document.documentElement.style.setProperty("--dock-height", `${nextHeight}px`);
+  localStorage.setItem(DOCK_HEIGHT_KEY, String(nextHeight));
+  setTimeout(fitTerminal, 0);
+}
+
+function restoreDockHeight() {
+  const savedHeight = Number(localStorage.getItem(DOCK_HEIGHT_KEY));
+  if (Number.isFinite(savedHeight) && savedHeight > 0) setDockHeight(savedHeight);
+}
+
+function bindDockResizer() {
+  const resizer = document.querySelector("#dockResizer");
+  const dock = document.querySelector(".workspace-dock");
+  if (!resizer || !dock) return;
+
+  resizer.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    resizer.setPointerCapture(event.pointerId);
+    const startY = event.clientY;
+    const startHeight = dock.getBoundingClientRect().height;
+
+    const handleMove = (moveEvent) => {
+      setDockHeight(startHeight + startY - moveEvent.clientY);
+    };
+
+    const handleEnd = () => {
+      resizer.removeEventListener("pointermove", handleMove);
+      resizer.removeEventListener("pointerup", handleEnd);
+      resizer.removeEventListener("pointercancel", handleEnd);
+      fitTerminal();
+    };
+
+    resizer.addEventListener("pointermove", handleMove);
+    resizer.addEventListener("pointerup", handleEnd);
+    resizer.addEventListener("pointercancel", handleEnd);
+  });
 }
 
 function showCommandDialog(suggestion) {
@@ -554,7 +602,11 @@ term.onData(async (data) => {
   await runtime.handleTerminalInput(data);
 });
 
-window.addEventListener("resize", fitTerminal);
+window.addEventListener("resize", () => {
+  const dock = document.querySelector(".workspace-dock");
+  if (dock) setDockHeight(dock.getBoundingClientRect().height);
+  fitTerminal();
+});
 window.addEventListener("beforeunload", () => {
   serverMetricsView?.stopAutoRefresh();
 });
@@ -606,6 +658,8 @@ windowControlsView.bindWindowDrag(document.querySelector(".titlebar-shell"));
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-left"));
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-drag-region"));
 windowControlsView.bindControls();
+restoreDockHeight();
+bindDockResizer();
 
 document.querySelector("#toggleSidebar").addEventListener("click", (event) => {
   const collapsed = document.querySelector("#app").classList.toggle("sidebar-collapsed");

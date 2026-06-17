@@ -183,6 +183,7 @@ const terminalLayout = `
     </section>
 
     <section class="workspace-dock" aria-label="工作区面板">
+      <button class="dock-resizer" id="dockResizer" type="button" aria-label="拖动调整文件管理高度"></button>
       <section class="tool-panel" id="toolPanel" data-active-tool="sftp">
         <div class="tool-panel-header">
           <div>
