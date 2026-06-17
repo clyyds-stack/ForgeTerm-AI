@@ -134,13 +134,6 @@ function setBusy(button, busy) {
   button.setAttribute("aria-busy", String(busy));
 }
 
-function setConnectionControls(isConnected) {
-  const connectButton = document.querySelector("#connect");
-  const disconnectButton = document.querySelector("#disconnect");
-  if (connectButton) connectButton.disabled = isConnected;
-  if (disconnectButton) disconnectButton.disabled = !isConnected;
-}
-
 function focusAiKeyInput() {
   document.querySelector("#apiKey")?.focus();
 }
@@ -534,11 +527,10 @@ runtime = createTerminalWorkspaceRuntime({
   onServerActiveCount: (count) => setText("#serverActiveCount", count),
   onRecentConnections: renderServerList,
   onAiContext: updateAiContextPanel,
-  onConnectionChange: (isConnected) => {
-    setConnectionControls(isConnected);
-    if (isConnected) {
-      setCurrentServerSummary("已连接", runtime.currentTarget());
-      serverMetricsView.startAutoRefresh();
+    onConnectionChange: (isConnected) => {
+      if (isConnected) {
+        setCurrentServerSummary("已连接", runtime.currentTarget());
+        serverMetricsView.startAutoRefresh();
       fileManager.loadRemoteDirectory("/");
     } else {
       serverMetricsView.stopAutoRefresh();
@@ -677,15 +669,6 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
 
 fileManager.loadLocalDirectory(fileManager.state.localPath);
 
-document.querySelectorAll("[data-action]").forEach((button) => {
-  button.addEventListener("click", (event) => {
-    const action = event.currentTarget.dataset.action;
-    if (action === "add-server") {
-      prepareNewServer();
-    }
-  });
-});
-
 document.querySelector("#toggleAiConfig").addEventListener("click", () => {
   const details = document.querySelector("#aiConfigDetails");
   setAiConfigExpanded(details.hidden);
@@ -757,7 +740,6 @@ async function loadAiSettings() {
 
 await loadAiSettings();
 await runtime.refreshLocalOperationsMemory();
-setConnectionControls(false);
 updateAiContextPanel();
 fitTerminal();
 focusTerminal();
