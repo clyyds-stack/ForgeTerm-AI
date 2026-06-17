@@ -1176,7 +1176,6 @@ kbd {
   background: #171820;
 }
 
-.local-upload-strip,
 .remote-file-workspace {
   min-height: 0;
   border: 1px solid var(--tokyo-bg-hl);
@@ -1185,81 +1184,37 @@ kbd {
   overflow: hidden;
 }
 
-.local-upload-strip {
-  display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr);
-}
-
 .remote-file-workspace {
   display: grid;
-  grid-template-columns: 138px minmax(0, 1fr);
+  grid-template-columns: 188px minmax(0, 1fr);
 }
 
-.local-places,
 .remote-tree {
   display: flex;
-  gap: 4px;
-  padding: 7px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
   background: rgba(17, 17, 26, 0.32);
 }
 
-.local-places {
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--tokyo-bg-hl);
-}
-
 .remote-tree {
-  flex-direction: column;
   border-right: 1px solid var(--tokyo-bg-hl);
 }
 
-.local-place,
-.remote-tree button {
+.remote-tree-node {
+  width: 100%;
   min-height: 26px;
   border-radius: 5px;
-  padding: 0 7px;
+  padding: 0 8px;
   color: var(--tokyo-fg);
   text-align: left;
   font-size: 11px;
 }
 
-.local-place:hover,
-.local-place.is-selected,
-.remote-tree button:hover,
-.remote-tree button.is-selected {
+.remote-tree-node:hover,
+.remote-tree-node.is-selected {
   color: var(--tokyo-fg-strong);
   background: rgba(51, 70, 124, 0.6);
-}
-
-.file-pane {
-  min-width: 0;
-  border: 1px solid var(--tokyo-bg-hl);
-  border-radius: 8px;
-  background: rgba(22, 24, 32, 0.88);
-  overflow: hidden;
-}
-
-.file-pane-toolbar {
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--tokyo-bg-hl);
-  background: rgba(41, 46, 66, 0.62);
-}
-
-.file-pane-title {
-  color: var(--tokyo-fg-strong);
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.file-pane-subtitle {
-  margin-top: 2px;
-  color: var(--tokyo-comment);
-  font-size: 11px;
 }
 
 .remote-file-browser {
@@ -1278,11 +1233,6 @@ kbd {
   border-bottom: 1px solid var(--tokyo-bg-hl);
   color: var(--tokyo-comment);
   font-size: 11px;
-}
-
-.file-path-field.compact {
-  border-bottom: 0;
-  padding: 7px 8px 0;
 }
 
 .file-path-field input {
@@ -1320,28 +1270,7 @@ kbd {
 }
 
 .remote-primary-list {
-  height: clamp(136px, 22vh, 220px);
-}
-
-.local-compact-list {
-  height: 88px;
-}
-
-.local-upload-dropzone {
-  display: grid;
-  gap: 3px;
-  margin: 7px 8px;
-  border: 1px dashed rgba(122, 162, 247, 0.38);
-  border-radius: 6px;
-  padding: 8px;
-  color: var(--tokyo-comment);
-  background: rgba(122, 162, 247, 0.08);
-  font-size: 11px;
-}
-
-.local-upload-dropzone strong {
-  color: var(--tokyo-fg-strong);
-  font-size: 12px;
+  height: clamp(190px, 30vh, 320px);
 }
 
 .file-list-row {
@@ -1550,8 +1479,7 @@ kbd {
   white-space: nowrap;
 }
 
-.finalshell-file-toolbar button,
-.file-pane-toolbar button {
+.finalshell-file-toolbar button {
   min-height: 24px;
   border: 1px solid #aeb7c2;
   border-radius: 3px;
@@ -1562,14 +1490,13 @@ kbd {
   font-weight: 500;
 }
 
-.finalshell-file-toolbar button:hover,
-.file-pane-toolbar button:hover {
+.finalshell-file-toolbar button:hover {
   border-color: #6b8fbf;
   background: #e7f0ff;
 }
 
 .finalshell-file-manager {
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 0;
   border: 0;
   border-bottom: 1px solid #aeb7c2;
@@ -1578,7 +1505,6 @@ kbd {
   background: #ffffff;
 }
 
-.local-upload-strip,
 .remote-file-workspace {
   border: 0;
   border-radius: 0;
@@ -1586,27 +1512,20 @@ kbd {
 }
 
 .remote-file-workspace {
-  grid-template-columns: 150px minmax(0, 1fr);
   border-left: 1px solid #b8c0ca;
 }
 
-.local-places,
 .remote-tree {
   gap: 2px;
   padding: 5px;
   background: #f4f6f8;
 }
 
-.local-places {
-  border-bottom-color: #c7ced8;
-}
-
 .remote-tree {
   border-right-color: #c7ced8;
 }
 
-.local-place,
-.remote-tree button {
+.remote-tree-node {
   min-height: 23px;
   border-radius: 2px;
   padding: 0 7px;
@@ -1614,26 +1533,12 @@ kbd {
   font-size: 12px;
 }
 
-.local-place:hover,
-.local-place.is-selected,
-.remote-tree button:hover,
-.remote-tree button.is-selected {
+.remote-tree-node:hover,
+.remote-tree-node.is-selected {
   color: #0f172a;
   background: #dcecff;
 }
 
-.file-pane-toolbar {
-  min-height: 30px;
-  padding: 4px 6px;
-  border-bottom-color: #c7ced8;
-  background: #eef1f5;
-}
-
-.file-pane-title {
-  color: #0f172a;
-}
-
-.file-pane-subtitle,
 .file-path-field {
   color: #4b5563;
 }
@@ -1673,21 +1578,7 @@ kbd {
 }
 
 .remote-primary-list {
-  height: 154px;
-}
-
-.local-compact-list {
-  height: 72px;
-}
-
-.local-upload-dropzone {
-  margin: 5px 6px;
-  border: 1px dashed #98a6b8;
-  border-radius: 2px;
-  padding: 5px 6px;
-  color: #4b5563;
-  background: #f7f9fb;
-  font-size: 12px;
+  height: 236px;
 }
 
 .file-list-row {

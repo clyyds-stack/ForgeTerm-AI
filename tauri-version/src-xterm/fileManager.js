@@ -1,5 +1,3 @@
-export const WINDOWS_HOME_PATH = "windows://home";
-
 const FILE_RENDER_LIMIT = 500;
 
 function quoteShellValue(value) {
@@ -15,38 +13,38 @@ function joinRemotePath(basePath, name) {
   return `${basePath.replace(/\/$/, "")}/${name}`;
 }
 
+function parentRemotePath(path) {
+  if (!path || path === "/") return "";
+  const normalized = path.replace(/\/$/, "");
+  const index = normalized.lastIndexOf("/");
+  return index <= 0 ? "/" : normalized.slice(0, index);
+}
+
 function formatFileSize(size) {
-  if (!Number.isFinite(size) || size <= 0) return "-";
+  if (!Number.isFinite(size) || size <= 0) return "";
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
 function fileEntryIcon(entry) {
-  if (entry.kind === "dir") return "▸";
+  if (entry.kind === "dir") return "▰";
   if (entry.kind === "link") return "↗";
-  return "•";
+  return "□";
 }
 
-function localPathDisplay(path) {
-  if (path === WINDOWS_HOME_PATH) return "Windows 主页";
-  return path;
-}
-
-function entryTargetPath(entry, fallbackPath) {
-  return entry.path || entry.modifiedAt || entry.modified_at || fallbackPath;
-}
-
-function fileEntryPath(side, basePath, entry) {
-  if (side === "local") return entryTargetPath(entry, basePath);
-  return joinRemotePath(basePath, entry.name);
+function fileEntryKindLabel(entry) {
+  if (entry.kind === "dir") return "文件夹";
+  if (entry.kind === "link") return "链接";
+  const extension = entry.name.includes(".") ? entry.name.split(".").pop().toUpperCase() : "";
+  return extension ? `${extension} 文件` : "文件";
 }
 
 function formatModifiedTime(entry) {
   const raw = entry.modifiedAt || entry.modified_at || "";
-  if (!raw || !/^\d+$/.test(String(raw))) return "-";
+  if (!raw || !/^\d+$/.test(String(raw))) return "";
   const date = new Date(Number(raw) * 1000);
-  if (Number.isNaN(date.getTime())) return "-";
+  if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",
@@ -54,12 +52,6 @@ function formatModifiedTime(entry) {
     hour: "2-digit",
     minute: "2-digit"
   });
-}
-
-function fileEntryKindLabel(entry) {
-  if (entry.kind === "dir") return "文件夹";
-  if (entry.kind === "link") return "链接";
-  return "文件";
 }
 
 function sortFileEntries(entries = []) {
@@ -80,12 +72,8 @@ export function createFileManager({
   connectionState
 }) {
   const state = {
-    localPath: WINDOWS_HOME_PATH,
-    localPlaces: [],
     remotePath: "/",
-    selectedLocal: null,
     selectedRemote: null,
-    localEntries: [],
     remoteEntries: []
   };
 
@@ -111,12 +99,12 @@ export function createFileManager({
     }, 5200);
   }
 
-  function createFileListRow({ side, entry, path }) {
+  function createFileListRow(entry, path) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "file-list-row";
     row.dataset.kind = entry.kind || "file";
-    row.classList.toggle("is-selected", state[side === "local" ? "selectedLocal" : "selectedRemote"]?.path === path);
+    row.classList.toggle("is-selected", state.selectedRemote?.path === path);
     row.setAttribute("aria-label", `${entry.kind === "dir" ? "目录" : "文件"} ${entry.name}`);
 
     const icon = document.createElement("span");
@@ -127,99 +115,99 @@ export function createFileManager({
     name.className = "file-list-name";
     name.textContent = entry.name;
 
-    const meta = document.createElement("span");
-    meta.className = "file-list-meta";
-    meta.textContent = side === "remote" ? formatFileSize(entry.size) : fileEntryKindLabel(entry);
-
     const size = document.createElement("span");
     size.className = "file-list-size";
-    size.textContent = side === "remote"
-      ? fileEntryKindLabel(entry)
-      : entry.kind === "dir" && state.localPath === WINDOWS_HOME_PATH
-        ? entryTargetPath(entry, path)
-        : entry.kind === "dir" ? "-" : formatFileSize(entry.size);
+    size.textContent = formatFileSize(entry.size);
 
-    if (side === "remote") {
-      const modified = document.createElement("span");
-      modified.className = "file-list-modified";
-      modified.textContent = formatModifiedTime(entry);
-      const permission = document.createElement("span");
-      permission.className = "file-list-permission";
-      permission.textContent = entry.kind === "dir" ? "drwxr-xr-x" : "-rw-r--r--";
-      const owner = document.createElement("span");
-      owner.className = "file-list-owner";
-      owner.textContent = "root/root";
-      row.replaceChildren(icon, name, meta, size, modified, permission, owner);
-    } else {
-      row.replaceChildren(icon, name, meta, size);
-    }
+    const type = document.createElement("span");
+    type.className = "file-list-meta";
+    type.textContent = fileEntryKindLabel(entry);
+
+    const modified = document.createElement("span");
+    modified.className = "file-list-modified";
+    modified.textContent = formatModifiedTime(entry);
+
+    const permission = document.createElement("span");
+    permission.className = "file-list-permission";
+    permission.textContent = entry.permission || (entry.kind === "dir" ? "drwxr-xr-x" : "-rw-r--r--");
+
+    const owner = document.createElement("span");
+    owner.className = "file-list-owner";
+    owner.textContent = entry.owner || "root/root";
+
+    row.replaceChildren(icon, name, size, type, modified, permission, owner);
     row.addEventListener("click", async () => {
       if (entry.kind === "dir") {
-        if (side === "local") await loadLocalDirectory(entryTargetPath(entry, path));
-        if (side === "remote") await loadRemoteDirectory(path);
+        await loadRemoteDirectory(path);
         return;
       }
-      if (side === "local") state.selectedLocal = { ...entry, path };
-      if (side === "remote") state.selectedRemote = { ...entry, path };
+      state.selectedRemote = { ...entry, path };
       renderFilePanels();
     });
     return row;
   }
 
-  function renderFilePanel(side) {
-    const list = document.querySelector(side === "local" ? "#localFileList" : "#remoteFileList");
+  function renderRemoteList() {
+    const list = document.querySelector("#remoteFileList");
     if (!list) return;
-    const basePath = side === "local" ? state.localPath : state.remotePath;
-    const entries = side === "local" ? state.localEntries : state.remoteEntries;
-    if (!entries.length) {
+    if (!state.remoteEntries.length) {
       setElementNote(list, "目录为空");
       return;
     }
-    const sortedEntries = sortFileEntries(entries);
-    const visibleEntries = sortedEntries.slice(0, FILE_RENDER_LIMIT);
-    const rows = visibleEntries.map((entry) => createFileListRow({ side, entry, path: fileEntryPath(side, basePath, entry) }));
+
+    const rows = [];
+    const parentPath = parentRemotePath(state.remotePath);
+    if (parentPath) {
+      rows.push(createFileListRow({ name: "..", kind: "dir", size: 0 }, parentPath));
+    }
+
+    const sortedEntries = sortFileEntries(state.remoteEntries);
+    rows.push(
+      ...sortedEntries
+        .slice(0, FILE_RENDER_LIMIT)
+        .map((entry) => createFileListRow(entry, joinRemotePath(state.remotePath, entry.name)))
+    );
+
     if (sortedEntries.length > FILE_RENDER_LIMIT) {
       const note = document.createElement("div");
       note.className = "file-list-limit-note";
       note.textContent = `已显示前 ${FILE_RENDER_LIMIT} 项，请进入子目录或缩小范围。`;
       rows.push(note);
     }
+
     list.replaceChildren(...rows);
   }
 
-  function createLocalPlaceButton(entry, selectedPath) {
-    const targetPath = entryTargetPath(entry, "");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "local-place";
-    button.classList.toggle("is-selected", targetPath === selectedPath || (selectedPath === WINDOWS_HOME_PATH && entry.name === "主页"));
-    button.textContent = entry.name;
-    button.addEventListener("click", () => loadLocalDirectory(targetPath));
-    return button;
-  }
+  function renderRemoteTree() {
+    const tree = document.querySelector("#remoteFileTree");
+    if (!tree) return;
 
-  function renderLocalPlaces() {
-    const places = document.querySelector("#localPlaces");
-    if (!places) return;
-    const homeEntry = { name: "主页", kind: "dir", modifiedAt: WINDOWS_HOME_PATH };
-    const entries = [homeEntry, ...state.localPlaces];
-    places.replaceChildren(...entries.map((entry) => createLocalPlaceButton(entry, state.localPath)));
+    const roots = ["/", "/root", "/home", "/etc", "/var", "/usr", "/tmp"];
+    const directoryPaths = sortFileEntries(state.remoteEntries)
+      .filter((entry) => entry.kind === "dir")
+      .slice(0, 22)
+      .map((entry) => joinRemotePath(state.remotePath, entry.name));
+    const paths = [...new Set([...roots, state.remotePath, ...directoryPaths])];
+
+    tree.replaceChildren(
+      ...paths.map((path) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.remotePath = path;
+        button.className = "remote-tree-node";
+        button.classList.toggle("is-selected", path === state.remotePath);
+        button.textContent = path === "/" ? "/" : path.replace(/^\//, "");
+        button.addEventListener("click", () => loadRemoteDirectory(path));
+        return button;
+      })
+    );
   }
 
   function renderFilePanels() {
-    setValue("localPathInput", localPathDisplay(state.localPath));
     setValue("remotePathInput", state.remotePath);
-    renderLocalPlaces();
-    renderFilePanel("local");
-    renderFilePanel("remote");
+    document.querySelector("#fileServerTitle").textContent = state.remotePath || "/";
     renderRemoteTree();
-  }
-
-  function renderRemoteTree() {
-    document.querySelectorAll("#remoteFileTree [data-remote-path]").forEach((button) => {
-      const path = button.dataset.remotePath || "/";
-      button.classList.toggle("is-selected", path === state.remotePath);
-    });
+    renderRemoteList();
   }
 
   async function loadRemoteDirectory(path = "/", options = {}) {
@@ -240,41 +228,18 @@ export function createFileManager({
     }
   }
 
-  async function loadLocalDirectory(path = ".") {
-    const list = document.querySelector("#localFileList");
-    if (list) setElementNote(list, "正在读取本地目录...");
-    try {
-      const listing = await invokeCommand("local_directory_list", {
-        request: { path }
-      });
-      state.localPath = listing.path || path;
-      if ((listing.path || path) === WINDOWS_HOME_PATH) {
-        state.localPlaces = listing.entries || [];
-        state.localEntries = listing.entries || [];
-      } else {
-        state.localEntries = listing.entries || [];
-      }
-      state.selectedLocal = null;
-      renderFilePanels();
-    } catch (error) {
-      if (list) setElementNote(list, `读取失败：${error}`);
-    }
-  }
-
   function buildFileTransferCommand(direction = "upload") {
     const { host, username } = currentServerTarget();
-    const localPath = quoteShellValue(state.selectedLocal?.path || value("localPathInput"));
     const remotePath = quoteShellValue(state.selectedRemote?.path || value("remotePathInput"));
     const remote = `${username}@${host || "host"}:${remotePath || "/tmp/file"}`;
-    const command = direction === "download" ? `scp ${remote} ${localPath || "."}` : `scp ${localPath || "./file"} ${remote}`;
+    const command = direction === "download" ? `scp ${remote} .` : `scp ./file ${remote}`;
     showTransferToast(direction === "download" ? "下载任务" : "上传任务", command);
   }
 
   function buildSyncCommand() {
     const { host, username } = currentServerTarget();
-    const localPath = quoteShellValue(value("localPathInput") || state.localPath || ".");
     const remotePath = quoteShellValue(value("remotePathInput") || state.remotePath || "/");
-    const command = `rsync -av ${localPath}/ ${username}@${host || "host"}:${remotePath}/`;
+    const command = `rsync -av ./ ${username}@${host || "host"}:${remotePath}/`;
     showTransferToast("同步任务", command);
     setStatus("已生成同步命令；如需删除远程多余文件，请手动追加 --delete 并确认风险。", "warning");
   }
@@ -289,11 +254,8 @@ export function createFileManager({
     document.querySelector("#refreshRemoteFiles")?.addEventListener("click", () => {
       loadRemoteDirectory(value("remotePathInput") || state.remotePath || "/");
     });
-    document.querySelector("#refreshLocalFiles")?.addEventListener("click", () => {
-      loadLocalDirectory(state.localPath || WINDOWS_HOME_PATH);
-    });
-    document.querySelector("#localPathInput")?.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") loadLocalDirectory(value("localPathInput") || state.localPath || WINDOWS_HOME_PATH);
+    document.querySelector("#remoteHistoryButton")?.addEventListener("click", () => {
+      showTransferToast("历史", "文件访问历史后续显示在这里");
     });
     document.querySelector("#remotePathInput")?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") loadRemoteDirectory(value("remotePathInput") || "/");
@@ -301,16 +263,12 @@ export function createFileManager({
     document.querySelector("#uploadSelectedFile")?.addEventListener("click", () => buildFileTransferCommand("upload"));
     document.querySelector("#downloadSelectedFile")?.addEventListener("click", () => buildFileTransferCommand("download"));
     document.querySelector("#syncFilePanels")?.addEventListener("click", buildSyncCommand);
-    document.querySelectorAll("#remoteFileTree [data-remote-path]").forEach((button) => {
-      button.addEventListener("click", () => loadRemoteDirectory(button.dataset.remotePath || "/"));
-    });
   }
 
   return {
     state,
     bindEvents,
     clearRemote,
-    loadLocalDirectory,
     loadRemoteDirectory,
     renderFilePanels
   };

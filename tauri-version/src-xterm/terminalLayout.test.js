@@ -80,35 +80,30 @@ test("terminal layout keeps file manager docked by default", () => {
   assert.equal(html.includes('<summary data-action="open-sftp">'), false);
 });
 
-test("terminal layout uses a FinalShell-style remote-first file manager", () => {
+test("terminal layout uses a FinalShell-style remote-only file manager", () => {
   const html = renderHtml();
 
   assert.equal(html.includes('id="fileServerTitle"'), true);
   assert.equal(html.includes('class="finalshell-file-tabs"'), true);
   assert.equal(html.includes('class="finalshell-file-toolbar"'), true);
   assert.equal(html.includes('class="finalshell-file-manager"'), true);
-  assert.equal(html.includes('id="localFileList"'), true);
-  assert.equal(html.includes('id="localPlaces"'), true);
   assert.equal(html.includes('id="remoteFileList"'), true);
   assert.equal(html.includes('id="remoteFileTree"'), true);
   assert.equal(html.includes('id="remoteFileActions"'), true);
-  assert.equal(html.includes('id="remoteUploadDropzone"'), true);
-  assert.equal(html.includes('id="localPathInput"'), true);
-  assert.equal(html.includes('Windows 主页'), true);
   assert.equal(html.includes('id="remotePathInput"'), true);
+  assert.equal(html.includes('id="remoteHistoryButton"'), true);
   assert.equal(html.includes('id="refreshRemoteFiles"'), true);
-  assert.equal(html.includes('id="refreshLocalFiles"'), true);
   assert.equal(html.includes('id="uploadSelectedFile"'), true);
   assert.equal(html.includes('id="downloadSelectedFile"'), true);
   assert.equal(html.includes('id="syncFilePanels"'), true);
   assert.equal(html.includes('id="transferToast"'), true);
-  assert.equal(html.includes('id="transferQueueList"'), false);
-  assert.equal(html.includes("<span>修改时间</span>"), true);
-  assert.equal(html.includes("<span>权限</span>"), true);
-  assert.equal(html.includes("<span>用户/组</span>"), true);
+  assert.equal(html.includes('id="localFileList"'), false);
+  assert.equal(html.includes('id="localPlaces"'), false);
+  assert.equal(html.includes('id="localPathInput"'), false);
+  assert.equal(html.includes('id="refreshLocalFiles"'), false);
+  assert.equal(html.includes('id="remoteUploadDropzone"'), false);
   assert.equal(html.includes('class="dual-file-manager"'), false);
 });
-
 test("terminal layout includes sidebar server metrics", () => {
   const html = renderHtml();
 

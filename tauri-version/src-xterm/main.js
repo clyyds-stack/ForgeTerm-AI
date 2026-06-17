@@ -112,8 +112,7 @@ function setSession(title, subtitle) {
 function setCurrentServerSummary(title = "未连接", target = "连接后显示实时状态") {
   setText("#currentServerName", title);
   setText("#currentServerTarget", target);
-  setText("#fileServerTitle", target === "连接后显示实时状态" ? "未连接服务器" : target);
-  setText("#fileServerSubtitle", target === "连接后显示实时状态" ? "连接后显示远程目录，可从本地上传文件" : "远程目录 · SSH/SFTP");
+  setText("#fileServerTitle", target === "连接后显示实时状态" ? "/" : target);
 }
 
 function setAiConfigExpanded(expanded) {
@@ -666,8 +665,6 @@ document.querySelectorAll('[data-action="refresh-status"]').forEach((button) => 
     true
   );
 });
-
-fileManager.loadLocalDirectory(fileManager.state.localPath);
 
 document.querySelector("#toggleAiConfig").addEventListener("click", () => {
   const details = document.querySelector("#aiConfigDetails");
