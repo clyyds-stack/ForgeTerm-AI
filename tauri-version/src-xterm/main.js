@@ -71,6 +71,7 @@ let fileManager = null;
 let serverMetricsView = null;
 let toolPanelView = null;
 let windowControlsView = null;
+let dockElement = null;
 let serverListState = {
   connections: [],
   query: "",
@@ -255,7 +256,7 @@ function restoreDockHeight() {
 
 function bindDockResizer() {
   const resizer = document.querySelector("#dockResizer");
-  const dock = document.querySelector(".workspace-dock");
+  const dock = dockElement || document.querySelector(".workspace-dock");
   if (!resizer || !dock) return;
 
   resizer.addEventListener("pointerdown", (event) => {
@@ -606,7 +607,7 @@ term.onData(async (data) => {
 });
 
 window.addEventListener("resize", () => {
-  const dock = document.querySelector(".workspace-dock");
+  const dock = dockElement || document.querySelector(".workspace-dock");
   if (dock) setDockHeight(dock.getBoundingClientRect().height);
   fitTerminal();
 });
@@ -661,6 +662,7 @@ windowControlsView.bindWindowDrag(document.querySelector(".titlebar-shell"));
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-left"));
 windowControlsView.bindWindowDrag(document.querySelector(".titlebar-drag-region"));
 windowControlsView.bindControls();
+dockElement = document.querySelector(".workspace-dock");
 restoreDockHeight();
 bindDockResizer();
 
