@@ -508,14 +508,13 @@ impl App {
                             let actions_width = 78.0;
                             let info_rect = Rect::from_min_max(content_rect.min, egui::pos2(content_rect.max.x - actions_width, content_rect.max.y));
                             let actions_rect = Rect::from_min_max(egui::pos2(content_rect.max.x - actions_width, content_rect.min.y), content_rect.max);
-                            let info_response = ui.interact(
-                                info_rect,
-                                ui.id().with(("server_row_info", index)),
+                            let row_response = ui.interact(
+                                row_rect,
+                                ui.id().with(("server_row", index)),
                                 Sense::click(),
                             );
-                            let row_hovered = info_response.hovered()
-                                || ui.rect_contains_pointer(actions_rect)
-                                || ui.rect_contains_pointer(row_rect);
+                            let pointer_on_actions = ui.rect_contains_pointer(actions_rect);
+                            let row_hovered = row_response.hovered() || pointer_on_actions;
                             ui.painter().rect_filled(
                                 row_rect,
                                 4.0,
@@ -555,7 +554,7 @@ impl App {
                                     }
                                 });
                             });
-                            if info_response.clicked() {
+                            if row_response.clicked() && !pointer_on_actions {
                                 let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
                                 self.backend.select_server_page(index, connected);
                             }
