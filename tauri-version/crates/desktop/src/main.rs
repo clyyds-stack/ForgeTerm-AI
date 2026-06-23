@@ -1057,14 +1057,11 @@ impl App {
         let loading = self.backend.ai_busy
             && self.backend.ai_explanation.is_none()
             && self.ai_explanation_anchor.is_some();
-        let result = self.backend.ai_explanation.as_ref().map(|explanation| {
-            explanation
-                .analysis
-                .lines()
-                .take(4)
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
+        let result = self
+            .backend
+            .ai_explanation
+            .as_ref()
+            .map(|explanation| explanation.analysis.clone());
         if !loading && result.as_deref().unwrap_or_default().trim().is_empty() {
             return;
         }

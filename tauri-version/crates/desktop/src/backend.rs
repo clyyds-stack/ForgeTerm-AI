@@ -210,31 +210,23 @@ fn compact_ai_text(text: &str) -> String {
             continue;
         };
         for sentence in clean_ai_explanation_sentences(&line) {
+            if is_irrelevant_context_sentence(&sentence) {
+                continue;
+            }
             if sentence.starts_with("建议") && !sentence.starts_with("建议：") {
                 continue;
             }
             lines.push(sentence);
-            if lines.len() >= 2 && !lines.last().is_some_and(|line| line.starts_with("建议：")) {
-                break;
-            }
-            if lines.len() >= 3 {
+            if lines.len() >= 4 {
                 break;
             }
         }
-        if lines.len() >= 2 && !lines.last().is_some_and(|line| line.starts_with("建议：")) {
-            break;
-        }
-        if lines.len() >= 3 {
+        if lines.len() >= 4 {
             break;
         }
     }
 
-    let mut result = lines.join("\n");
-    if result.chars().count() > 180 {
-        result = result.chars().take(177).collect::<String>();
-        result.push_str("...");
-    }
-    result
+    lines.join("\n")
 }
 
 fn clean_ai_explanation_sentences(line: &str) -> Vec<String> {
@@ -312,6 +304,46 @@ fn is_ai_instruction_echo(line: &str) -> bool {
         || normalized.contains("markdown")
         || normalized.contains("句");
     has_instruction_marker && talks_about_answer_shape
+}
+
+fn is_irrelevant_context_sentence(line: &str) -> bool {
+    let normalized = line
+        .trim()
+        .replace('，', ",")
+        .replace('。', "")
+        .replace('：', ":")
+        .to_lowercase();
+    let user_context = [
+        "所以回答",
+        "最终回答",
+        "回答:",
+        "答案是",
+        "用户是",
+        "当前用户是",
+        "user is",
+        "current user is",
+        "登录用户是",
+    ];
+    if user_context
+        .iter()
+        .any(|prefix| normalized.starts_with(prefix))
+    {
+        return true;
+    }
+    let environment_context = [
+        "主机是",
+        "当前主机是",
+        "host is",
+        "当前目录是",
+        "current directory is",
+        "工作目录是",
+        "选择的文本",
+        "选中的文本",
+        "这段选中内容",
+    ];
+    environment_context
+        .iter()
+        .any(|prefix| normalized.starts_with(prefix))
 }
 
 fn trim_ai_meta_advice(line: &str) -> Option<String> {
@@ -2240,6 +2272,26 @@ mod tests {
         assert_eq!(
             compact_ai_text(text),
             "这是错误日志，服务启动失败。\n建议：检查端口是否被占用。"
+        );
+    }
+
+    #[test]
+    fn compact_ai_text_removes_irrelevant_user_context() {
+        let text = "输出是 df -h 命令，显示磁盘空间使用情况。\n用户是 root。\n当前目录是 /root。\noverlay 文件系统来自 Docker 容器层。";
+
+        assert_eq!(
+            compact_ai_text(text),
+            "输出是 df -h 命令，显示磁盘空间使用情况。\noverlay 文件系统来自 Docker 容器层。"
+        );
+    }
+
+    #[test]
+    fn compact_ai_text_keeps_main_information_without_character_truncation() {
+        let text = "根分区 /dev/vda3 容量 40G，已用 18G，可用 21G，使用率 47%。\n/var/lib/docker/overlay2 下有多个 overlay 挂载，属于 Docker 容器层视图。\n没有看到 90% 以上的高占用分区。";
+
+        assert_eq!(
+            compact_ai_text(text),
+            "根分区 /dev/vda3 容量 40G，已用 18G，可用 21G，使用率 47%。\n/var/lib/docker/overlay2 下有多个 overlay 挂载，属于 Docker 容器层视图。\n没有看到 90% 以上的高占用分区。"
         );
     }
 
