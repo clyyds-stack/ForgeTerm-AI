@@ -1529,11 +1529,13 @@ impl DesktopBackend {
             Ok(suggestion) => {
                 self.editable_command = suggestion.command.clone();
                 self.pending_suggestion = Some(suggestion);
+                self.pending_ai_request.clear();
                 self.close_popups();
                 self.show_command_dialog = true;
                 self.status_message = "状态已更新".to_string();
             }
             Err(error) => {
+                self.pending_ai_request.clear();
                 let message = if error.contains("AI 未按要求返回命令 JSON")
                     || error.contains("AI 鏈寜瑕佹眰杩斿洖鍛戒护 JSON")
                     || error.contains("AI response did not contain JSON")
@@ -1581,6 +1583,7 @@ impl DesktopBackend {
     pub fn cancel_pending_command(&mut self) {
         self.show_command_dialog = false;
         self.pending_suggestion = None;
+        self.pending_ai_request.clear();
         self.status_message = "状态已更新".to_string();
     }
 
@@ -1978,6 +1981,9 @@ impl DesktopBackend {
         let (tx, rx) = mpsc::channel();
         self.ai_explanation_rx = Some(rx);
         self.ai_busy = true;
+        self.pending_ai_request.clear();
+        self.pending_suggestion = None;
+        self.show_command_dialog = false;
         self.active_ai_model = config.model.clone();
         self.ai_explanation = None;
         self.show_ai_explanation_dialog = false;
