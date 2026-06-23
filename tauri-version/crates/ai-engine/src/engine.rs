@@ -243,7 +243,7 @@ impl AiEngine {
 
 fn parse_command_suggestion(content: &str) -> AiEngineResult<CommandSuggestionData> {
     let json = extract_json_object(content)
-        .ok_or_else(|| AiEngineError::Parse("AI response did not contain JSON".to_string()))?;
+        .ok_or_else(|| AiEngineError::Parse("AI 未按要求返回命令 JSON".to_string()))?;
     let value: serde_json::Value = serde_json::from_str(json).map_err(|error| {
         AiEngineError::Parse(format!("Command suggestion JSON parse failed: {error}"))
     })?;
@@ -276,16 +276,67 @@ fn extract_json_object(content: &str) -> Option<&str> {
     if trimmed.starts_with('{') && trimmed.ends_with('}') {
         return Some(trimmed);
     }
-    let fenced = trimmed
+
+    if let Some(fenced) = trimmed
         .strip_prefix("```json")
-        .or_else(|| trimmed.strip_prefix("```"))?
-        .trim();
-    let fenced = fenced.strip_suffix("```")?.trim();
-    if fenced.starts_with('{') && fenced.ends_with('}') {
-        Some(fenced)
-    } else {
-        None
+        .or_else(|| trimmed.strip_prefix("```"))
+        .and_then(|value| value.trim().strip_suffix("```"))
+        .map(str::trim)
+    {
+        if fenced.starts_with('{') && fenced.ends_with('}') {
+            return Some(fenced);
+        }
     }
+
+    extract_balanced_json_object(trimmed)
+}
+
+fn extract_balanced_json_object(content: &str) -> Option<&str> {
+    let mut start = None;
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+
+    for (index, character) in content.char_indices() {
+        if start.is_none() {
+            if character == '{' {
+                start = Some(index);
+                depth = 1;
+            }
+            continue;
+        }
+
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if character == '\\' && in_string {
+            escaped = true;
+            continue;
+        }
+        if character == '"' {
+            in_string = !in_string;
+            continue;
+        }
+        if in_string {
+            continue;
+        }
+
+        match character {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    let start = start?;
+                    let end = index + character.len_utf8();
+                    return Some(&content[start..end]);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    None
 }
 
 fn clip_text(text: &str, max_chars: usize) -> String {
@@ -309,5 +360,47 @@ fn truncate_str(value: &str, max_chars: usize) -> String {
                 .take(max_chars.saturating_sub(3))
                 .collect::<String>()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_plain_json_object() {
+        let content = r#"{"command":"ls","explanation":"列出文件"}"#;
+
+        assert_eq!(extract_json_object(content), Some(content));
+    }
+
+    #[test]
+    fn extracts_fenced_json_object() {
+        let content = "```json\n{\"command\":\"ls\",\"explanation\":\"列出文件\"}\n```";
+
+        assert_eq!(
+            extract_json_object(content),
+            Some(r#"{"command":"ls","explanation":"列出文件"}"#)
+        );
+    }
+
+    #[test]
+    fn extracts_json_object_embedded_in_text() {
+        let content = "可以执行：{\"command\":\"ls\",\"explanation\":\"列出文件\"}。";
+
+        assert_eq!(
+            extract_json_object(content),
+            Some(r#"{"command":"ls","explanation":"列出文件"}"#)
+        );
+    }
+
+    #[test]
+    fn ignores_braces_inside_json_string() {
+        let content = "结果：{\"command\":\"printf '{x}'\",\"explanation\":\"打印文本\"}";
+
+        assert_eq!(
+            extract_json_object(content),
+            Some(r#"{"command":"printf '{x}'","explanation":"打印文本"}"#)
+        );
     }
 }
