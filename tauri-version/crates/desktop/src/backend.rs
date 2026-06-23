@@ -209,13 +209,18 @@ fn compact_ai_text(text: &str) -> String {
         let Some(line) = trim_ai_meta_advice(&line) else {
             continue;
         };
-        if is_ai_instruction_echo(&line) {
-            continue;
+        for sentence in clean_ai_explanation_sentences(&line) {
+            if sentence.starts_with("建议") && !sentence.starts_with("建议：") {
+                continue;
+            }
+            lines.push(sentence);
+            if lines.len() >= 2 && !lines.last().is_some_and(|line| line.starts_with("建议：")) {
+                break;
+            }
+            if lines.len() >= 3 {
+                break;
+            }
         }
-        if line.starts_with("建议") && !line.starts_with("建议：") {
-            continue;
-        }
-        lines.push(line);
         if lines.len() >= 2 && !lines.last().is_some_and(|line| line.starts_with("建议：")) {
             break;
         }
@@ -232,17 +237,64 @@ fn compact_ai_text(text: &str) -> String {
     result
 }
 
+fn clean_ai_explanation_sentences(line: &str) -> Vec<String> {
+    split_chinese_sentences(line)
+        .into_iter()
+        .filter_map(|sentence| {
+            let sentence = sentence.trim();
+            if sentence.is_empty() || is_ai_instruction_echo(sentence) {
+                None
+            } else {
+                Some(sentence.to_string())
+            }
+        })
+        .collect()
+}
+
+fn split_chinese_sentences(text: &str) -> Vec<String> {
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    for character in text.chars() {
+        current.push(character);
+        if matches!(character, '。' | '！' | '？' | ';' | '；') {
+            sentences.push(current.trim().to_string());
+            current.clear();
+        }
+    }
+    let tail = current.trim();
+    if !tail.is_empty() {
+        sentences.push(tail.to_string());
+    }
+    sentences
+}
+
 fn is_ai_instruction_echo(line: &str) -> bool {
     let normalized = line
         .replace('，', ",")
         .replace('。', ".")
         .replace('：', ":")
         .to_lowercase();
+    if normalized.starts_with("由于没有错误")
+        || normalized.starts_with("因为没有错误")
+        || normalized.starts_with("由于没有异常")
+        || normalized.starts_with("因为没有异常")
+    {
+        return true;
+    }
     let instruction_markers = [
         "我们需要",
+        "我们被问到",
+        "被问到",
         "我需要",
         "需要用",
+        "需要分析",
+        "需要解释",
         "要求",
+        "按照指令",
+        "按照要求",
+        "所以回答",
+        "注意:",
+        "注意",
         "1-2句",
         "1到2句",
         "不要输出",
@@ -2149,6 +2201,16 @@ mod tests {
         assert_eq!(
             compact_ai_text(text),
             "文件系统的磁盘使用情况，用户输入只有命令和输出，没有错误或警告。"
+        );
+    }
+
+    #[test]
+    fn compact_ai_text_removes_reasoning_process_echo() {
+        let text = "我们被问到：分析SSH终端输出。输出是df-h命令的结果，显示磁盘使用情况。需要分析并给出简短解释。注意：输出中有overlay文件系统，这是Docker的overlayfs。总体看，根分区/dev/vda3使用45%，系统正常，没有错误或警告。按照指令，如果正常则只解释不添加建议。所以回答：磁盘使用正常。";
+
+        assert_eq!(
+            compact_ai_text(text),
+            "输出是df-h命令的结果，显示磁盘使用情况。\n总体看，根分区/dev/vda3使用45%，系统正常，没有错误或警告。"
         );
     }
 
