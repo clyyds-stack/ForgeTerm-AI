@@ -372,7 +372,7 @@ impl TerminalPanel {
 
     pub fn send_command(&self, command: &str) {
         if let Some(tx) = &self.input_tx {
-            let _ = tx.send(SshInput::Data(format!("{command}\r\n")));
+            let _ = tx.send(SshInput::Data(format!("{command}\r")));
         }
     }
 
@@ -618,5 +618,25 @@ fn ansi_color(color: vt100::Color) -> Color32 {
             Color32::from_rgb(r, g, b)
         }
         vt100::Color::Rgb(r, g, b) => Color32::from_rgb(r, g, b),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terminal::ssh::SshInput;
+
+    #[test]
+    fn send_command_sends_single_pty_enter() {
+        let (tx, rx) = mpsc::channel();
+        let mut terminal = TerminalPanel::default();
+        terminal.input_tx = Some(tx);
+
+        terminal.send_command("ls");
+
+        match rx.try_recv().expect("command should be sent") {
+            SshInput::Data(text) => assert_eq!(text, "ls\r"),
+            SshInput::Resize { .. } => panic!("expected command data"),
+        }
     }
 }

@@ -485,3 +485,5 @@ The current-server status card must not overlap the bottom action area. When rea
 会话生命周期也必须通过 `DesktopBackend` 动作方法编排。UI 可以渲染当前终端组件，但连接服务器、新建并自动连接会话、关闭会话、选择会话、轮询终端连接事件都应调用后端方法，不要在 `main.rs` 中直接 `workspaces.get_mut(...).sessions` 后修改业务状态。
 
 `ServerWorkspace` 的核心不变量已有单元测试覆盖：删除最后一个会话必须留下一个空的未连接会话，删除选中会话后选中索引必须仍有效，非法会话选择必须被忽略，清理文件工作区不能影响终端会话。后续修改会话或文件工作区时至少运行 `cargo test -p ai-operations-assistant-desktop workspace::tests`。
+
+终端发送命令给远端交互式 PTY 时只能使用单个回车 `\r`，不要发送 `\r\n`。远端 shell 会把 `\r\n` 当成两次 Enter，导致执行命令后多出现一个空命令提示符，例如两个 `root@...#`。该行为由 `terminal::widget::tests::send_command_sends_single_pty_enter` 覆盖。
