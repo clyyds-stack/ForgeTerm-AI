@@ -2475,7 +2475,7 @@ fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
 
 fn ai_terminal_panel_rect(bounds: Rect, width: f32, height: f32) -> Rect {
     Rect::from_min_size(
-        egui::pos2(bounds.min.x + 14.0, bounds.min.y + 4.0),
+        egui::pos2(bounds.min.x + 14.0, bounds.max.y - height - 7.0),
         Vec2::new(width, height),
     )
 }
