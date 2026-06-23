@@ -868,7 +868,7 @@ impl App {
 
     fn ai_command_panel_height(&self) -> f32 {
         if self.backend.show_command_dialog {
-            116.0
+            134.0
         } else if self.backend.ai_busy && !self.backend.pending_ai_request.trim().is_empty() {
             44.0
         } else {
@@ -938,7 +938,7 @@ impl App {
 
         let bounds = ui.max_rect();
         let width = 430.0_f32.min((bounds.width() - 24.0).max(280.0));
-        let height = 106.0_f32.min((bounds.height() - 8.0).max(98.0));
+        let height = 124.0_f32.min((bounds.height() - 8.0).max(118.0));
         let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
@@ -950,9 +950,13 @@ impl App {
             egui::StrokeKind::Inside,
         );
 
-        let content_rect = rect.shrink2(Vec2::new(12.0, 7.0));
+        let content_rect = Rect::from_min_max(
+            egui::pos2(rect.min.x + 12.0, rect.min.y + 7.0),
+            egui::pos2(rect.max.x - 12.0, rect.max.y - 42.0),
+        );
         ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
             ui.set_width(content_rect.width());
+            ui.set_clip_rect(content_rect);
             let risk_color = if suggestion.risk_level == "high" {
                 TokyoNight::RED
             } else if suggestion.risk_level == "medium" {
@@ -990,9 +994,16 @@ impl App {
             );
             ui.add_space(4.0);
             dark_text_input(ui, &mut self.backend.editable_command, content_rect.width(), false);
-            ui.add_space(5.0);
+        });
+
+        let button_rect = Rect::from_min_max(
+            egui::pos2(rect.min.x + 12.0, rect.max.y - 36.0),
+            egui::pos2(rect.max.x - 12.0, rect.max.y - 8.0),
+        );
+        ui.allocate_new_ui(UiBuilder::new().max_rect(button_rect), |ui| {
+            ui.set_clip_rect(button_rect);
             ui.horizontal(|ui| {
-                ui.add_space((content_rect.width() - 132.0).max(0.0));
+                ui.add_space((button_rect.width() - 134.0).max(0.0));
                 if secondary_button(ui, "取消").clicked() {
                     self.backend.cancel_pending_command();
                 }
