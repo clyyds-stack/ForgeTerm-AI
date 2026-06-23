@@ -265,6 +265,23 @@ impl TerminalPanel {
         if response.clicked() {
             input_response.request_focus();
         }
+        if !self.input_buffer.is_empty()
+            && should_submit_terminal_input(
+                enter_pressed,
+                input_response.has_focus(),
+                input_response.lost_focus(),
+                response.has_focus(),
+            )
+        {
+            self.submit_line();
+            ctx.request_repaint_after(Duration::from_millis(250));
+            return TerminalRenderResult {
+                submitted_line: self.submitted_line.take(),
+                selected_text: self.selected_text(),
+                selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
+                response,
+            };
+        }
         if input_response.has_focus() || response.has_focus() {
             if self.forward_terminal_input_events(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(120));
@@ -276,7 +293,7 @@ impl TerminalPanel {
                 };
             }
         }
-        if !self.connected && should_submit_terminal_input(
+        if should_submit_terminal_input(
             enter_pressed,
             input_response.has_focus(),
             input_response.lost_focus(),
