@@ -666,11 +666,12 @@ impl App {
                     .inner_margin(Margin::same(0))
                     .show(ui, |ui| {
                         ui.set_min_height(ui.available_height());
+                        let ai_panel_height = self.ai_command_panel_height();
                         let selected = self.backend.selected_server;
                         let mut submitted = None;
                         if let Some(index) = selected {
                             if let Some(terminal) = self.terminal_for_server_mut(index) {
-                                let result = terminal.render_terminal(ui, ctx);
+                                let result = terminal.render_terminal_with_bottom_space(ui, ctx, ai_panel_height);
                                 submitted = result.submitted_line;
                                 let explain_text = result.selected_text.clone();
                                 result.response.context_menu(|ui| {
@@ -689,8 +690,9 @@ impl App {
                         if let Some(input) = submitted {
                             self.handle_terminal_submission(input);
                         }
-                        self.render_ai_generating_overlay(ui, ctx);
-                        self.render_ai_command_overlay(ui);
+                        if ai_panel_height > 0.0 {
+                            self.render_ai_command_panel(ui, ctx);
+                        }
                     });
             });
             ui.allocate_new_ui(UiBuilder::new().max_rect(splitter_rect), |ui| {
@@ -784,6 +786,24 @@ impl App {
             });
     }
 
+    fn ai_command_panel_height(&self) -> f32 {
+        if self.backend.show_command_dialog {
+            164.0
+        } else if self.backend.ai_busy && !self.backend.pending_ai_request.trim().is_empty() {
+            44.0
+        } else {
+            0.0
+        }
+    }
+
+    fn render_ai_command_panel(&mut self, ui: &mut Ui, ctx: &Context) {
+        if self.backend.show_command_dialog {
+            self.render_ai_command_overlay(ui);
+        } else {
+            self.render_ai_generating_overlay(ui, ctx);
+        }
+    }
+
     fn render_ai_generating_overlay(&self, ui: &mut Ui, ctx: &Context) {
         if !self.backend.ai_busy
             || self.backend.pending_ai_request.trim().is_empty()
@@ -796,7 +816,7 @@ impl App {
         let bounds = ui.max_rect();
         let width = 210.0_f32.min((bounds.width() - 24.0).max(120.0));
         let height = 34.0;
-        let rect = ai_terminal_overlay_rect(bounds, width, height);
+        let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.painter()
             .rect_filled(rect, 4.0, Color32::from_rgb(17, 22, 30));
         ui.painter().rect_stroke(
@@ -838,8 +858,8 @@ impl App {
 
         let bounds = ui.max_rect();
         let width = 430.0_f32.min((bounds.width() - 24.0).max(260.0));
-        let height = 164.0;
-        let rect = ai_terminal_overlay_rect(bounds, width, height);
+        let height = 150.0_f32.min((bounds.height() - 8.0).max(120.0));
+        let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
             .rect_filled(rect, 5.0, Color32::from_rgb(17, 22, 30));
@@ -2447,9 +2467,9 @@ fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
     response
 }
 
-fn ai_terminal_overlay_rect(bounds: Rect, width: f32, height: f32) -> Rect {
+fn ai_terminal_panel_rect(bounds: Rect, width: f32, height: f32) -> Rect {
     Rect::from_min_size(
-        egui::pos2(bounds.min.x + 14.0, bounds.max.y - height - 14.0),
+        egui::pos2(bounds.min.x + 14.0, bounds.min.y + 4.0),
         Vec2::new(width, height),
     )
 }

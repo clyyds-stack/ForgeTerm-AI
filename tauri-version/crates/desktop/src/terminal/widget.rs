@@ -112,7 +112,12 @@ impl TerminalPanel {
         }
     }
 
-    pub fn render_terminal(&mut self, ui: &mut Ui, ctx: &egui::Context) -> TerminalRenderResult {
+    pub fn render_terminal_with_bottom_space(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &egui::Context,
+        bottom_space: f32,
+    ) -> TerminalRenderResult {
         let _ = self.poll_events(ctx);
 
         let font_id = FontId::new(13.0, egui::FontFamily::Proportional);
@@ -120,7 +125,7 @@ impl TerminalPanel {
         let cell_height = 17.0;
         let padding = Vec2::new(10.0, 8.0);
         let terminal_bounds = ui.max_rect();
-        let terminal_height = terminal_bounds.height().max(1.0);
+        let terminal_height = (terminal_bounds.height() - bottom_space).max(1.0);
         let terminal_width = terminal_bounds.width().max(1.0);
         let cols = ((terminal_width - padding.x * 2.0) / cell_width)
             .floor()
