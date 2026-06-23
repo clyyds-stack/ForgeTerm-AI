@@ -901,6 +901,9 @@ impl DesktopBackend {
             }
         }
         self.save_ai_config_without_new_key();
+        if self.ai_configured {
+            self.load_saved_ai_key_into_input();
+        }
     }
 
     fn load_saved_ai_key_into_input(&mut self) {
