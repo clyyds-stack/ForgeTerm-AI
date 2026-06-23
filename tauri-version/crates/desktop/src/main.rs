@@ -690,6 +690,7 @@ impl App {
                             self.handle_terminal_submission(input);
                         }
                         self.render_ai_generating_overlay(ui, ctx);
+                        self.render_ai_command_overlay(ui);
                     });
             });
             ui.allocate_new_ui(UiBuilder::new().max_rect(splitter_rect), |ui| {
@@ -795,10 +796,7 @@ impl App {
         let bounds = ui.max_rect();
         let width = 210.0_f32.min((bounds.width() - 24.0).max(120.0));
         let height = 34.0;
-        let rect = Rect::from_min_size(
-            egui::pos2(bounds.min.x + 14.0, bounds.max.y - height - 14.0),
-            Vec2::new(width, height),
-        );
+        let rect = ai_terminal_overlay_rect(bounds, width, height);
         ui.painter()
             .rect_filled(rect, 4.0, Color32::from_rgb(17, 22, 30));
         ui.painter().rect_stroke(
@@ -827,6 +825,83 @@ impl App {
             FontId::new(12.0, FontFamily::Proportional),
             TokyoNight::FG,
         );
+    }
+
+    fn render_ai_command_overlay(&mut self, ui: &mut Ui) {
+        if !self.backend.show_command_dialog {
+            return;
+        }
+        let Some(suggestion) = self.backend.pending_suggestion.clone() else {
+            self.backend.show_command_dialog = false;
+            return;
+        };
+
+        let bounds = ui.max_rect();
+        let width = 430.0_f32.min((bounds.width() - 24.0).max(260.0));
+        let height = 164.0;
+        let rect = ai_terminal_overlay_rect(bounds, width, height);
+        ui.allocate_rect(rect, Sense::hover());
+        ui.painter()
+            .rect_filled(rect, 5.0, Color32::from_rgb(17, 22, 30));
+        ui.painter().rect_stroke(
+            rect,
+            5.0,
+            Stroke::new(1.0, Color32::from_rgb(48, 58, 74)),
+            egui::StrokeKind::Inside,
+        );
+
+        let content_rect = rect.shrink2(Vec2::new(12.0, 10.0));
+        ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
+            ui.set_width(content_rect.width());
+            let risk_text = format!(
+                "风险提示：{}，{}",
+                risk_label(&suggestion.risk_level),
+                compact_inline_text(&suggestion.risk_note, 42)
+            );
+            ui.label(
+                RichText::new(risk_text)
+                    .size(12.0)
+                    .color(if suggestion.risk_level == "high" {
+                        TokyoNight::RED
+                    } else if suggestion.risk_level == "medium" {
+                        TokyoNight::YELLOW
+                    } else {
+                        TokyoNight::GREEN
+                    }),
+            );
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!(
+                    "解释：{}",
+                    compact_inline_text(&suggestion.explanation, 58)
+                ))
+                .size(12.0)
+                .color(TokyoNight::FG),
+            );
+            ui.add_space(8.0);
+            dark_text_input(ui, &mut self.backend.editable_command, content_rect.width(), false);
+            ui.add_space(10.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if primary_button(ui, "执行").clicked() {
+                    let command = self.backend.editable_command.trim().to_string();
+                    if command.is_empty() {
+                        self.backend.status_message = "命令为空".to_string();
+                    } else if let Some(terminal) = self.current_terminal() {
+                        if terminal.connected {
+                            terminal.send_command(&command);
+                            self.backend.status_message = "命令已发送".to_string();
+                            self.backend.show_command_dialog = false;
+                            self.backend.pending_suggestion = None;
+                        } else {
+                            self.backend.status_message = "未连接".to_string();
+                        }
+                    }
+                }
+                if secondary_button(ui, "取消").clicked() {
+                    self.backend.cancel_pending_command();
+                }
+            });
+        });
     }
 
     fn render_file_dock_v3(&mut self, ui: &mut Ui) {
@@ -1397,75 +1472,6 @@ impl App {
             });
     }
 
-    fn render_command_dialog(&mut self, ctx: &Context) {
-        if !self.backend.show_command_dialog {
-            return;
-        }
-        let Some(suggestion) = self.backend.pending_suggestion.clone() else {
-            self.backend.show_command_dialog = false;
-            return;
-        };
-        let size = Vec2::new(500.0, 330.0);
-        let pos = popup_pos(ctx, &mut self.command_dialog_pos, size);
-        egui::Window::new("command_dialog")
-            .collapsible(false)
-            .resizable(false)
-            .title_bar(false)
-            .fixed_pos(pos)
-            .fixed_size(size)
-            .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(16)))
-            .show(ctx, |ui| {
-                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 468.0);
-                ui.label(RichText::new("命令确认").size(11.0).color(TokyoNight::BLUE).strong());
-                ui.label(RichText::new("执行前确认命令").size(16.0).color(TokyoNight::FG_STRONG).strong());
-                ui.add_space(8.0);
-                info_block(ui, "说明", &suggestion.explanation, TokyoNight::LINE, TokyoNight::SURFACE1);
-                ui.add_space(6.0);
-                let risk_color = if suggestion.risk_level == "high" {
-                    TokyoNight::RED
-                } else if suggestion.risk_level == "medium" {
-                    TokyoNight::YELLOW
-                } else {
-                    TokyoNight::GREEN
-                };
-                info_block(
-                    ui,
-                    "风险",
-                    &format!(
-                        "{} | {} | {}",
-                        risk_label(&suggestion.risk_level),
-                        suggestion.risk_note,
-                        suggestion.interactive_note
-                    ),
-                    risk_color,
-                    Color32::from_rgba_unmultiplied(210, 153, 34, 24),
-                );
-                ui.add_space(8.0);
-                ui.label(RichText::new("命令").size(12.0).color(TokyoNight::COMMENT));
-                dark_text_input(ui, &mut self.backend.editable_command, 468.0, false);
-                ui.add_space(10.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, "执行").clicked() {
-                        let command = self.backend.editable_command.trim().to_string();
-                        if command.is_empty() {
-                            self.backend.status_message = "命令为空".to_string();
-                        } else if let Some(terminal) = self.current_terminal() {
-                            if terminal.connected {
-                                terminal.send_command(&command);
-                                self.backend.status_message = "命令已发送".to_string();
-                                self.backend.show_command_dialog = false;
-                                self.backend.pending_suggestion = None;
-                            } else {
-                                self.backend.status_message = "未连接".to_string();
-                            }
-                        }
-                    }
-                    if secondary_button(ui, "取消").clicked() {
-                        self.backend.cancel_pending_command();
-                    }
-                });
-            });
-    }
 
     fn render_ai_explanation_dialog(&mut self, ctx: &Context) {
         if !self.backend.show_ai_explanation_dialog {
@@ -1573,7 +1579,6 @@ impl eframe::App for App {
         self.render_server_sheet(ctx);
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
-        self.render_command_dialog(ctx);
         self.render_ai_explanation_dialog(ctx);
         self.render_error_dialog(ctx);
     }
@@ -2440,6 +2445,27 @@ fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
         FileManagerLight::TEXT,
     );
     response
+}
+
+fn ai_terminal_overlay_rect(bounds: Rect, width: f32, height: f32) -> Rect {
+    Rect::from_min_size(
+        egui::pos2(bounds.min.x + 14.0, bounds.max.y - height - 14.0),
+        Vec2::new(width, height),
+    )
+}
+
+fn compact_inline_text(text: &str, max_chars: usize) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= max_chars {
+        text
+    } else {
+        format!(
+            "{}...",
+            text.chars()
+                .take(max_chars.saturating_sub(3))
+                .collect::<String>()
+        )
+    }
 }
 
 fn paint_folder_icon(ui: &mut Ui, pos: Pos2) {
