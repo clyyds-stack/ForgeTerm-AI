@@ -6,7 +6,7 @@ mod remote_status;
 mod terminal;
 mod workspace;
 
-use backend::DesktopBackend;
+use backend::{DesktopBackend, FileManagerState};
 use remote_files::FileTransferDirection;
 use eframe::egui::{
     self, Align, Align2, Area, Button, CentralPanel, Color32, Context, FontData, FontDefinitions,
@@ -130,6 +130,14 @@ impl App {
     fn current_terminal_mut(&mut self) -> Option<&mut terminal::widget::TerminalPanel> {
         let index = self.backend.selected_server?;
         self.terminal_for_server_mut(index)
+    }
+
+    fn file_state(&self) -> Option<&FileManagerState> {
+        self.backend.current_file_state()
+    }
+
+    fn file_state_mut(&mut self) -> Option<&mut FileManagerState> {
+        self.backend.current_file_state_mut()
     }
 
     fn new_terminal_session(&mut self) {
@@ -268,7 +276,7 @@ impl App {
 ;
     }
     fn render_transfer_progress(&mut self, ui: &mut Ui) {
-        let Some(progress) = self.backend.transfer_progress.as_ref() else {
+        let Some(progress) = self.backend.current_transfer_progress() else {
             return;
         };
 
@@ -826,10 +834,18 @@ impl App {
             .inner_margin(Margin::symmetric(6, 4))
             .show(ui, |ui| {
                 ui.set_min_height(ui.available_height());
-                let path = if self.backend.file_manager.current_path.is_empty() {
+                let Some(file_state) = self.file_state() else {
+                    return;
+                };
+                let path = if file_state.current_path.is_empty() {
                     "/".to_string()
                 } else {
-                    self.backend.file_manager.current_path.clone()
+                    file_state.current_path.clone()
+                };
+                let source_entries = if file_state.root_entries.is_empty() && path == "/" {
+                    file_state.entries.clone()
+                } else {
+                    file_state.root_entries.clone()
                 };
                 ScrollArea::vertical()
                     .id_salt("remote_tree_scroll")
@@ -838,13 +854,6 @@ impl App {
                         if file_tree_row_v3(ui, "v", "/", path == "/", 0).clicked() {
                             self.backend.open_remote_directory("/".to_string());
                         }
-                        let source_entries = if self.backend.file_manager.root_entries.is_empty()
-                            && path == "/"
-                        {
-                            &self.backend.file_manager.entries
-                        } else {
-                            &self.backend.file_manager.root_entries
-                        };
                         let directories: Vec<_> = source_entries
                             .iter()
                             .filter(|entry| entry.is_dir)
@@ -868,11 +877,16 @@ impl App {
             .stroke(Stroke::new(1.0, Color32::from_rgb(31, 38, 49)))
             .inner_margin(Margin::symmetric(8, 2))
             .show(ui, |ui| {
-                let path = if self.backend.file_manager.current_path.is_empty() {
-                    "/".to_string()
-                } else {
-                    self.backend.file_manager.current_path.clone()
-                };
+                let path = self
+                    .file_state()
+                    .map(|state| {
+                        if state.current_path.is_empty() {
+                            "/".to_string()
+                        } else {
+                            state.current_path.clone()
+                        }
+                    })
+                    .unwrap_or_else(|| "/".to_string());
                 ui.horizontal(|ui| {
                     ui.add_space(3.0);
                     ui.label(
@@ -893,7 +907,7 @@ impl App {
                             self.backend.delete_selected_remote_entry();
                         }
                         if file_toolbar_icon_button(ui, FileToolIcon::Download, "下载").clicked() {
-                            match self.backend.file_manager.selected_entry.as_ref() {
+                            match self.file_state().and_then(|state| state.selected_entry.as_ref()) {
                                 Some(entry) if !entry.is_dir => {
                                     if let Some(path) =
                                         rfd::FileDialog::new().set_file_name(&entry.name).save_file()
@@ -917,8 +931,10 @@ impl App {
                             }
                         }
                         if file_toolbar_icon_button(ui, FileToolIcon::NewFolder, "新建文件夹").clicked() {
-                            self.backend.file_manager.creating_dir = true;
-                            self.backend.file_manager.new_dir_name.clear();
+                            if let Some(state) = self.file_state_mut() {
+                                state.creating_dir = true;
+                                state.new_dir_name.clear();
+                            }
                         }
                     });
                 });
@@ -965,7 +981,10 @@ impl App {
                             .spacing([0.0, 0.0])
                             .striped(false)
                             .show(ui, |ui| {
-                                let current_path = self.backend.file_manager.current_path.clone();
+                                let current_path = self
+                                    .file_state()
+                                    .map(|state| state.current_path.clone())
+                                    .unwrap_or_default();
                                 if !current_path.is_empty() && current_path != "/" {
                                     let response = file_parent_row_cell_v3(ui, name_w);
                                     file_table_cell_light(ui, "", size_w, 0, false, false);
@@ -978,15 +997,16 @@ impl App {
                                         self.backend.open_parent_directory();
                                     }
                                 }
-                                let entries = self.backend.file_manager.entries.clone();
+                                let entries = self
+                                    .file_state()
+                                    .map(|state| state.entries.clone())
+                                    .unwrap_or_default();
                                 let new_row_index = entries.len();
                                 for (row_index, entry) in entries.into_iter().enumerate() {
                                     let menu_entry = entry.clone();
                                     let selected = self
-                                        .backend
-                                        .file_manager
-                                        .selected_entry
-                                        .as_ref()
+                                        .file_state()
+                                        .and_then(|state| state.selected_entry.as_ref())
                                         .is_some_and(|selected| selected.path == entry.path);
                                     let response = file_table_name_cell_v3(
                                         ui,
@@ -1015,12 +1035,14 @@ impl App {
                                         }
                                     });
                                 }
-                                if self.backend.file_manager.creating_dir {
-                                    let response = file_new_dir_row_cell_v3(
-                                        ui,
-                                        &mut self.backend.file_manager.new_dir_name,
-                                        name_w,
-                                    );
+                                let mut create_dir_requested = false;
+                                let mut cancel_dir_requested = false;
+                                if self.file_state().is_some_and(|state| state.creating_dir) {
+                                    let response = if let Some(state) = self.file_state_mut() {
+                                        file_new_dir_row_cell_v3(ui, &mut state.new_dir_name, name_w)
+                                    } else {
+                                        return;
+                                    };
                                     file_table_cell_light(ui, "", size_w, new_row_index, false, false);
                                     file_table_cell_light(ui, "目录", type_w, new_row_index, false, false);
                                     file_table_cell_light(ui, "", owner_w, new_row_index, false, false);
@@ -1030,14 +1052,22 @@ impl App {
                                     if response.lost_focus()
                                         && ui.input(|input| input.key_pressed(egui::Key::Enter))
                                     {
-                                        self.backend.create_remote_directory();
+                                        create_dir_requested = true;
                                     }
                                     if actions_response.clicked() {
-                                        self.backend.create_remote_directory();
+                                        create_dir_requested = true;
                                     }
                                     if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-                                        self.backend.file_manager.creating_dir = false;
-                                        self.backend.file_manager.new_dir_name.clear();
+                                        cancel_dir_requested = true;
+                                    }
+                                }
+                                if create_dir_requested {
+                                    self.backend.create_remote_directory();
+                                }
+                                if cancel_dir_requested {
+                                    if let Some(state) = self.file_state_mut() {
+                                        state.creating_dir = false;
+                                        state.new_dir_name.clear();
                                     }
                                 }
                             });

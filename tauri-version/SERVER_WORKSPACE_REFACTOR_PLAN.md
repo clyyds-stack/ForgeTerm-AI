@@ -120,6 +120,8 @@ Verification:
 - Move `DesktopBackend.file_manager`, `file_cache`, `file_rx`, `transfer_rx`, `transfer_progress`, and `sftp_worker` into `FileWorkspace`.
 - Keep existing backend method names where practical, but have them delegate to the selected workspace.
 
+Status: completed on 2026-06-24. `DesktopBackend` no longer owns global file manager state, SFTP cache, pending directory list receiver, transfer receiver/progress, or SFTP worker. These now live in `ServerWorkspace.files`, and backend methods delegate to the selected workspace.
+
 Verification:
 
 - File manager state is per server.

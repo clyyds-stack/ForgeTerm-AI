@@ -4,7 +4,6 @@ use ai_engine::fetch_model_ids;
 use ai_engine::models::{CommandSuggestionData, TerminalAgentContext};
 use ai_engine::store::AiStore;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -12,10 +11,10 @@ use std::time::{Duration, Instant};
 
 use crate::remote_files::{
     self, FileTransferDirection, FileTransferEvent, RemoteDirectoryListing, RemoteFileEntry,
-    SftpWorkerRequest, SftpWorkerTx,
+    SftpWorkerRequest,
 };
 use crate::remote_status::{self, ServerMetrics};
-use crate::workspace::ServerWorkspace;
+use crate::workspace::{FileWorkspace, ServerWorkspace};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ServerProfile {
@@ -117,6 +116,26 @@ impl TransferProgressState {
     }
 }
 
+fn apply_listing_to_files(files: &mut FileWorkspace, listing: RemoteDirectoryListing) {
+    let path = listing.path;
+    let entries = listing.entries;
+    let listing_for_cache = RemoteDirectoryListing {
+        path: path.clone(),
+        entries: entries.clone(),
+    };
+    files.cache.insert(path.clone(), listing_for_cache);
+    if path == "/" {
+        files.state.root_entries = entries.clone();
+    }
+    files.state.current_path = path;
+    files.state.entries = entries;
+    files.state.selected_entry = None;
+    files.state.loading = false;
+    files.state.creating_dir = false;
+    files.state.new_dir_name.clear();
+    files.pending_list = None;
+}
+
 pub struct DesktopBackend {
     pub servers: Vec<ServerProfile>,
     pub workspaces: Vec<ServerWorkspace>,
@@ -141,16 +160,10 @@ pub struct DesktopBackend {
     pub editable_command: String,
     pub show_command_dialog: bool,
     pub error_dialog: Option<String>,
-    pub file_manager: FileManagerState,
-    file_cache: HashMap<String, RemoteDirectoryListing>,
     pub status_message: String,
-    pub transfer_progress: Option<TransferProgressState>,
     ai_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
     model_list_rx: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
     last_model_fetch_base_url: Option<String>,
-    file_rx: Option<mpsc::Receiver<Result<RemoteDirectoryListing, String>>>,
-    transfer_rx: Option<mpsc::Receiver<FileTransferEvent>>,
-    sftp_worker: Option<SftpWorkerTx>,
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
 }
 
@@ -195,16 +208,10 @@ impl DesktopBackend {
             editable_command: String::new(),
             show_command_dialog: false,
             error_dialog: None,
-            file_manager: FileManagerState::default(),
-            file_cache: HashMap::new(),
             status_message,
-            transfer_progress: None,
             ai_rx: None,
             model_list_rx: None,
             last_model_fetch_base_url: None,
-            file_rx: None,
-            transfer_rx: None,
-            sftp_worker: None,
             status_rx: None,
         }
     }
@@ -253,14 +260,42 @@ impl DesktopBackend {
             .collect()
     }
 
+    pub fn current_workspace(&self) -> Option<&ServerWorkspace> {
+        self.selected_server
+            .and_then(|index| self.workspaces.get(index))
+    }
+
+    pub fn current_workspace_mut(&mut self) -> Option<&mut ServerWorkspace> {
+        let index = self.selected_server?;
+        self.workspaces.get_mut(index)
+    }
+
+    pub fn current_files(&self) -> Option<&FileWorkspace> {
+        self.current_workspace().map(|workspace| &workspace.files)
+    }
+
+    pub fn current_files_mut(&mut self) -> Option<&mut FileWorkspace> {
+        self.current_workspace_mut()
+            .map(|workspace| &mut workspace.files)
+    }
+
+    pub fn current_file_state(&self) -> Option<&FileManagerState> {
+        self.current_files().map(|files| &files.state)
+    }
+
+    pub fn current_file_state_mut(&mut self) -> Option<&mut FileManagerState> {
+        self.current_files_mut().map(|files| &mut files.state)
+    }
+
+    pub fn current_transfer_progress(&self) -> Option<&TransferProgressState> {
+        self.current_files()
+            .and_then(|files| files.transfer_progress.as_ref())
+    }
+
     pub fn select_server_page(&mut self, index: usize, connected: bool) {
         if index >= self.servers.len() {
             self.status_message = "请选择有效服务器".to_string();
             return;
-        }
-        if self.selected_server != Some(index) {
-            self.stop_sftp_worker();
-            self.file_cache.clear();
         }
         self.selected_server = Some(index);
         if connected {
@@ -301,10 +336,6 @@ impl DesktopBackend {
             password: server.password.clone(),
         };
         self.editing_server = Some(index);
-        if self.selected_server != Some(index) {
-            self.stop_sftp_worker();
-            self.file_cache.clear();
-        }
         self.selected_server = Some(index);
         self.show_server_form = true;
     }
@@ -474,27 +505,40 @@ impl DesktopBackend {
         self.error_dialog = None;
     }
 
+
     pub fn refresh_files_current_path(&mut self) {
-        let path = if self.file_manager.current_path.is_empty() {
-            "/".to_string()
-        } else {
-            self.file_manager.current_path.clone()
-        };
+        let path = self
+            .current_file_state()
+            .map(|state| {
+                if state.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    state.current_path.clone()
+                }
+            })
+            .unwrap_or_else(|| "/".to_string());
         self.refresh_files_uncached(path);
     }
 
     pub fn open_remote_directory(&mut self, path: String) {
-        self.file_manager.selected_entry = None;
+        if let Some(state) = self.current_file_state_mut() {
+            state.selected_entry = None;
+        }
         self.refresh_files(path);
     }
 
     pub fn select_remote_entry(&mut self, entry: RemoteFileEntry) {
-        self.file_manager.selected_entry = Some(entry);
+        if let Some(state) = self.current_file_state_mut() {
+            state.selected_entry = Some(entry);
+        }
     }
 
     pub fn delete_selected_remote_entry(&mut self) {
-        let Some(entry) = self.file_manager.selected_entry.clone() else {
-            self.status_message = "状态已更新".to_string();
+        let Some(entry) = self
+            .current_file_state()
+            .and_then(|state| state.selected_entry.clone())
+        else {
+            self.status_message = "????????".to_string();
             return;
         };
         self.delete_remote_entry(entry);
@@ -509,11 +553,16 @@ impl DesktopBackend {
             self.status_message = "请选择有效服务器".to_string();
             return;
         };
-        let parent_path = if self.file_manager.current_path.is_empty() {
-            "/".to_string()
-        } else {
-            self.file_manager.current_path.clone()
-        };
+        let parent_path = self
+            .current_file_state()
+            .map(|state| {
+                if state.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    state.current_path.clone()
+                }
+            })
+            .unwrap_or_else(|| "/".to_string());
         let file_name = local_path
             .file_name()
             .and_then(|name| name.to_str())
@@ -523,19 +572,21 @@ impl DesktopBackend {
             .ok()
             .map(|metadata| metadata.len());
         let (tx, rx) = mpsc::channel();
-        self.transfer_rx = Some(rx);
-        self.file_manager.loading = true;
-        self.file_cache.clear();
-        self.transfer_progress = Some(TransferProgressState {
-            direction: FileTransferDirection::Upload,
-            file_name: file_name.clone(),
-            transferred: 0,
-            total,
-            finished: false,
-            failed: false,
-            finished_at: None,
-        });
-        self.status_message = "正在通过 SFTP 上传...".to_string();
+        if let Some(files) = self.current_files_mut() {
+            files.transfer_rx = Some(rx);
+            files.state.loading = true;
+            files.cache.clear();
+            files.transfer_progress = Some(TransferProgressState {
+                direction: FileTransferDirection::Upload,
+                file_name: file_name.clone(),
+                transferred: 0,
+                total,
+                finished: false,
+                failed: false,
+                finished_at: None,
+            });
+        }
+        self.status_message = "?????? SFTP ???...".to_string();
         thread::Builder::new()
             .name("remote-file-upload".to_string())
             .spawn(move || {
@@ -551,12 +602,15 @@ impl DesktopBackend {
     }
 
     pub fn download_selected_remote_file(&mut self, local_path: PathBuf) {
-        let Some(entry) = self.file_manager.selected_entry.clone() else {
-            self.status_message = "请先选择要下载的远程文件".to_string();
+        let Some(entry) = self
+            .current_file_state()
+            .and_then(|state| state.selected_entry.clone())
+        else {
+            self.status_message = "??????????????????".to_string();
             return;
         };
         if entry.is_dir {
-            self.status_message = "暂不支持下载目录，请选择文件".to_string();
+            self.status_message = "?????????????????????".to_string();
             return;
         }
         let Some(server_index) = self.selected_server else {
@@ -568,19 +622,21 @@ impl DesktopBackend {
             return;
         };
         let (tx, rx) = mpsc::channel();
-        self.transfer_rx = Some(rx);
-        self.file_manager.loading = true;
-        self.file_cache.clear();
-        self.transfer_progress = Some(TransferProgressState {
-            direction: FileTransferDirection::Download,
-            file_name: entry.name.clone(),
-            transferred: 0,
-            total: entry.size_bytes,
-            finished: false,
-            failed: false,
-            finished_at: None,
-        });
-        self.status_message = "正在通过 SFTP 下载...".to_string();
+        if let Some(files) = self.current_files_mut() {
+            files.transfer_rx = Some(rx);
+            files.state.loading = true;
+            files.cache.clear();
+            files.transfer_progress = Some(TransferProgressState {
+                direction: FileTransferDirection::Download,
+                file_name: entry.name.clone(),
+                transferred: 0,
+                total: entry.size_bytes,
+                finished: false,
+                failed: false,
+                finished_at: None,
+            });
+        }
+        self.status_message = "?????? SFTP ???...".to_string();
         thread::Builder::new()
             .name("remote-file-download".to_string())
             .spawn(move || {
@@ -597,16 +653,24 @@ impl DesktopBackend {
             .ok();
     }
     pub fn open_parent_directory(&mut self) {
-        let current = if self.file_manager.current_path.is_empty() {
-            "/".to_string()
-        } else {
-            self.file_manager.current_path.clone()
-        };
+        let current = self
+            .current_file_state()
+            .map(|state| {
+                if state.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    state.current_path.clone()
+                }
+            })
+            .unwrap_or_else(|| "/".to_string());
         self.refresh_files(remote_files::parent_path(&current));
     }
 
     pub fn create_remote_directory(&mut self) {
-        let name = self.file_manager.new_dir_name.trim().to_string();
+        let name = self
+            .current_file_state()
+            .map(|state| state.new_dir_name.trim().to_string())
+            .unwrap_or_default();
         if name.is_empty() {
             self.status_message = "状态已更新".to_string();
             return;
@@ -623,15 +687,22 @@ impl DesktopBackend {
             self.status_message = "状态已更新".to_string();
             return;
         };
-        let parent_path = if self.file_manager.current_path.is_empty() {
-            "/".to_string()
-        } else {
-            self.file_manager.current_path.clone()
-        };
+        let parent_path = self
+            .current_file_state()
+            .map(|state| {
+                if state.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    state.current_path.clone()
+                }
+            })
+            .unwrap_or_else(|| "/".to_string());
         let (tx, rx) = mpsc::channel();
-        self.file_rx = Some(rx);
-        self.file_manager.loading = true;
-        self.file_cache.clear();
+        if let Some(files) = self.current_files_mut() {
+            files.pending_list = Some(rx);
+            files.state.loading = true;
+            files.cache.clear();
+        }
         self.status_message = "状态已更新".to_string();
         thread::Builder::new()
             .name("remote-file-mkdir".to_string())
@@ -650,15 +721,22 @@ impl DesktopBackend {
             self.status_message = "状态已更新".to_string();
             return;
         };
-        let parent_path = if self.file_manager.current_path.is_empty() {
-            "/".to_string()
-        } else {
-            self.file_manager.current_path.clone()
-        };
+        let parent_path = self
+            .current_file_state()
+            .map(|state| {
+                if state.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    state.current_path.clone()
+                }
+            })
+            .unwrap_or_else(|| "/".to_string());
         let (tx, rx) = mpsc::channel();
-        self.file_rx = Some(rx);
-        self.file_manager.loading = true;
-        self.file_cache.clear();
+        if let Some(files) = self.current_files_mut() {
+            files.pending_list = Some(rx);
+            files.state.loading = true;
+            files.cache.clear();
+        }
         self.status_message = "状态已更新".to_string();
         thread::Builder::new()
             .name("remote-file-delete".to_string())
@@ -692,15 +770,22 @@ impl DesktopBackend {
             self.status_message = "状态已更新".to_string();
             return;
         };
-        let parent_path = if self.file_manager.current_path.is_empty() {
-            "/".to_string()
-        } else {
-            self.file_manager.current_path.clone()
-        };
+        let parent_path = self
+            .current_file_state()
+            .map(|state| {
+                if state.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    state.current_path.clone()
+                }
+            })
+            .unwrap_or_else(|| "/".to_string());
         let (tx, rx) = mpsc::channel();
-        self.file_rx = Some(rx);
-        self.file_manager.loading = true;
-        self.file_cache.clear();
+        if let Some(files) = self.current_files_mut() {
+            files.pending_list = Some(rx);
+            files.state.loading = true;
+            files.cache.clear();
+        }
         self.status_message = "状态已更新".to_string();
         thread::Builder::new()
             .name("remote-file-rename".to_string())
@@ -715,55 +800,46 @@ impl DesktopBackend {
             .ok();
     }
 
+
     pub fn poll_file_manager(&mut self) {
         self.poll_transfer_progress();
-        let Some(rx) = &self.file_rx else {
+        let Some(files) = self.current_files_mut() else {
+            return;
+        };
+        let Some(rx) = &files.pending_list else {
             return;
         };
         match rx.try_recv() {
             Ok(Ok(listing)) => {
-                let path = listing.path;
-                let entries = listing.entries;
-                let listing_for_cache = RemoteDirectoryListing {
-                    path: path.clone(),
-                    entries: entries.clone(),
-                };
-                self.file_cache.insert(path.clone(), listing_for_cache);
-                if path == "/" {
-                    self.file_manager.root_entries = entries.clone();
-                }
-                self.file_manager.current_path = path;
-                self.file_manager.entries = entries;
-                self.file_manager.selected_entry = None;
-                self.file_manager.loading = false;
-                self.file_manager.creating_dir = false;
-                self.file_manager.new_dir_name.clear();
-                self.file_rx = None;
-                self.status_message = "状态已更新".to_string();
+                apply_listing_to_files(files, listing);
+                self.status_message = "????????".to_string();
             }
             Ok(Err(error)) => {
-                self.file_manager.loading = false;
-                self.file_rx = None;
+                files.state.loading = false;
+                files.pending_list = None;
                 self.status_message = format!("操作失败：{error}");
             }
             Err(mpsc::TryRecvError::Empty) => {}
             Err(mpsc::TryRecvError::Disconnected) => {
-                self.file_manager.loading = false;
-                self.file_rx = None;
-                self.status_message = "状态已更新".to_string();
+                files.state.loading = false;
+                files.pending_list = None;
+                self.status_message = "????????".to_string();
             }
         }
     }
 
     fn poll_transfer_progress(&mut self) {
-        let Some(rx) = &self.transfer_rx else {
-            if self
+        let Some(files) = self.current_files_mut() else {
+            return;
+        };
+        let Some(rx) = &files.transfer_rx else {
+            if files
                 .transfer_progress
                 .as_ref()
                 .and_then(|progress| progress.finished_at)
                 .is_some_and(|finished_at| finished_at.elapsed() > Duration::from_secs(2))
             {
-                self.transfer_progress = None;
+                files.transfer_progress = None;
             }
             return;
         };
@@ -776,7 +852,7 @@ impl DesktopBackend {
                     transferred,
                     total,
                 } => {
-                    self.transfer_progress = Some(TransferProgressState {
+                    files.transfer_progress = Some(TransferProgressState {
                         direction,
                         file_name,
                         transferred,
@@ -796,11 +872,11 @@ impl DesktopBackend {
             return;
         };
 
-        self.transfer_rx = None;
+        files.transfer_rx = None;
         match result {
             Ok(listing) => {
-                self.apply_file_listing(listing);
-                if let Some(progress) = &mut self.transfer_progress {
+                apply_listing_to_files(files, listing);
+                if let Some(progress) = &mut files.transfer_progress {
                     if let Some(total) = progress.total {
                         progress.transferred = total;
                     }
@@ -808,11 +884,11 @@ impl DesktopBackend {
                     progress.failed = false;
                     progress.finished_at = Some(Instant::now());
                 }
-                self.status_message = "SFTP 传输完成".to_string();
+                self.status_message = "SFTP ??????".to_string();
             }
             Err(error) => {
-                self.file_manager.loading = false;
-                if let Some(progress) = &mut self.transfer_progress {
+                files.state.loading = false;
+                if let Some(progress) = &mut files.transfer_progress {
                     progress.finished = true;
                     progress.failed = true;
                     progress.finished_at = Some(Instant::now());
@@ -820,26 +896,6 @@ impl DesktopBackend {
                 self.status_message = format!("SFTP 传输失败：{error}");
             }
         }
-    }
-
-    fn apply_file_listing(&mut self, listing: RemoteDirectoryListing) {
-        let path = listing.path;
-        let entries = listing.entries;
-        let listing_for_cache = RemoteDirectoryListing {
-            path: path.clone(),
-            entries: entries.clone(),
-        };
-        self.file_cache.insert(path.clone(), listing_for_cache);
-        if path == "/" {
-            self.file_manager.root_entries = entries.clone();
-        }
-        self.file_manager.current_path = path;
-        self.file_manager.entries = entries;
-        self.file_manager.selected_entry = None;
-        self.file_manager.loading = false;
-        self.file_manager.creating_dir = false;
-        self.file_manager.new_dir_name.clear();
-        self.file_rx = None;
     }
 
     pub fn start_tunnel(&mut self) {
@@ -1046,61 +1102,68 @@ impl DesktopBackend {
         }
     }
 
+
     pub fn refresh_files(&mut self, path: impl Into<String>) {
-        if self.selected_server.is_none() {
-            self.status_message = "请先选择服务器".to_string();
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "???????".to_string();
+            return;
+        };
+        if server_index >= self.workspaces.len() {
+            self.status_message = "????????".to_string();
             return;
         }
         let path = path.into();
-        if let Some(cached) = self.file_cache.get(&path).cloned() {
-            self.file_manager.current_path = cached.path;
-            self.file_manager.entries = cached.entries;
-            self.file_manager.selected_entry = None;
-            self.file_manager.loading = false;
-            if self.file_manager.current_path == "/" {
-                self.file_manager.root_entries = self.file_manager.entries.clone();
+        if let Some(cached) = self.workspaces[server_index].files.cache.get(&path).cloned() {
+            let files = &mut self.workspaces[server_index].files;
+            files.state.current_path = cached.path;
+            files.state.entries = cached.entries;
+            files.state.selected_entry = None;
+            files.state.loading = false;
+            if files.state.current_path == "/" {
+                files.state.root_entries = files.state.entries.clone();
             }
             return;
         }
-        let Some(worker) = self.ensure_sftp_worker() else {
-            self.status_message = "请选择有效服务器".to_string();
+        let Some(worker) = self.ensure_sftp_worker_for(server_index) else {
+            self.status_message = "????????".to_string();
             return;
         };
         let (tx, rx) = mpsc::channel();
-        self.file_rx = Some(rx);
-        self.file_manager.loading = true;
-        self.status_message = "正在加载目录...".to_string();
+        if let Some(files) = self.workspaces.get_mut(server_index).map(|workspace| &mut workspace.files) {
+            files.pending_list = Some(rx);
+            files.state.loading = true;
+        }
+        self.status_message = "??????...".to_string();
         if worker
             .send(SftpWorkerRequest::List { path, reply: tx })
             .is_err()
         {
-            self.stop_sftp_worker();
-            self.file_manager.loading = false;
-            self.status_message = "SFTP 请求发送失败".to_string();
+            if let Some(files) = self.workspaces.get_mut(server_index).map(|workspace| &mut workspace.files) {
+                if let Some(worker) = files.sftp_worker.take() {
+                    let _ = worker.send(SftpWorkerRequest::Shutdown);
+                }
+                files.state.loading = false;
+            }
+            self.status_message = "SFTP ??????".to_string();
         }
     }
 
     fn refresh_files_uncached(&mut self, path: impl Into<String>) {
         let path = path.into();
-        self.file_cache.remove(&path);
+        if let Some(files) = self.current_files_mut() {
+            files.cache.remove(&path);
+        }
         self.refresh_files(path);
     }
 
-    fn ensure_sftp_worker(&mut self) -> Option<SftpWorkerTx> {
-        if let Some(worker) = &self.sftp_worker {
+    fn ensure_sftp_worker_for(&mut self, server_index: usize) -> Option<crate::remote_files::SftpWorkerTx> {
+        if let Some(worker) = self.workspaces.get(server_index)?.files.sftp_worker.as_ref() {
             return Some(worker.clone());
         }
-        let server_index = self.selected_server?;
         let server = self.servers.get(server_index)?.clone();
         let worker = remote_files::start_worker(server);
-        self.sftp_worker = Some(worker.clone());
+        self.workspaces.get_mut(server_index)?.files.sftp_worker = Some(worker.clone());
         Some(worker)
-    }
-
-    fn stop_sftp_worker(&mut self) {
-        if let Some(worker) = self.sftp_worker.take() {
-            let _ = worker.send(SftpWorkerRequest::Shutdown);
-        }
     }
 
     pub fn refresh_server_metrics(&mut self, index: usize) {
@@ -1120,10 +1183,9 @@ impl DesktopBackend {
     }
 
     fn clear_file_manager(&mut self) {
-        self.file_manager = FileManagerState::default();
-        self.file_rx = None;
-        self.file_cache.clear();
-        self.stop_sftp_worker();
+        if let Some(files) = self.current_files_mut() {
+            files.clear();
+        }
     }
 
     fn save_ai_config_without_new_key(&mut self) {

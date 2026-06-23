@@ -477,3 +477,7 @@ The current-server status card must not overlap the bottom action area. When rea
 补充：服务器行除右侧连接/删除/编辑按钮区以外，整块背景都必须可单击切换，包括服务器名、地址和空白区域；不能只让文字区域可点。
 
 补充：左侧下方“当前服务器”信息卡也要整块可点击，用于回到/聚焦当前服务器页面；右上角刷新按钮仍只执行刷新，不能和卡片点击互相抢事件。
+
+## 2026-06-24 ServerWorkspace 文件管理归属
+
+每台服务器页面的文件管理状态必须归属 `ServerWorkspace.files`，不要再把 `file_manager`、目录缓存、SFTP worker、目录请求 receiver、传输 receiver 或传输进度放回 `DesktopBackend` 全局字段。`DesktopBackend` 可以保留 `refresh_files`、`open_remote_directory`、`upload_local_file`、`download_selected_remote_file` 等编排方法，但这些方法必须委托到当前选中服务器的 `FileWorkspace`。切换服务器只切换当前页面，不能清理其它服务器的文件管理路径、缓存、SFTP worker 或传输进度；删除服务器时才关闭并清理对应工作区。
