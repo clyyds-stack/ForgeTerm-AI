@@ -267,14 +267,24 @@ impl App {
 
                 ui.horizontal_centered(|ui| {
                     ui.add_space(8.0);
-                    ui.label(
-                        RichText::new(">_  AI 运维终端")
-                            .size(14.0)
-                            .color(TokyoNight::BLUE)
-                            .monospace()
-                            .strong(),
-                    );
-                    ui.add_space(8.0);
+                    ui.horizontal_centered(|ui| {
+                        ui.label(
+                            RichText::new(">_")
+                                .size(14.0)
+                                .color(TokyoNight::BLUE)
+                                .monospace()
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new("ForgeTerm AI")
+                                .size(13.0)
+                                .color(TokyoNight::FG_STRONG)
+                                .monospace()
+                                .strong(),
+                        );
+                    });
+                    ui.add_space(10.0);
                     ui.label(RichText::new("o").size(10.0).color(self.connection_color()));
                     ui.label(
                         RichText::new("SSH")
@@ -2445,12 +2455,12 @@ fn main() -> Result<(), eframe::Error> {
             .with_inner_size([1320.0, 860.0])
             .with_min_inner_size([1120.0, 720.0])
             .with_decorations(false)
-            .with_title("AI 运维助手"),
+            .with_title("ForgeTerm AI"),
         ..Default::default()
     };
 
     eframe::run_native(
-        "AI 运维助手",
+        "ForgeTerm AI",
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )

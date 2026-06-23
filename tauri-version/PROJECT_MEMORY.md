@@ -8,6 +8,8 @@
 
 本项目是本地桌面端 AI 运维终端，核心体验是 SSH 终端、AI 命令建议、命令确认执行、终端输出分析、远程文件管理。
 
+产品英文名：ForgeTerm AI。标题栏和窗口标题使用 `ForgeTerm AI`，左侧可保留低调 `>_` 终端符号；不要再显示 `AI 运维终端`、乱码方块或工程占位式品牌文案。应用数据目录暂时继续沿用旧目录名以兼容已有配置。
+
 当前前端方向已经改变：不要继续使用 HTML + CSS + JavaScript 作为新前端主路径。后续 UI 使用 Rust 原生优秀 UI 库实现，目前采用 `egui/eframe`。
 
 旧的 Web/Tauri 前端文件已经深度清理，不再作为参考或运行入口；不要恢复 `src/`、`src-tauri/`、`index.html`、`vite.config.js`、`package-lock.json` 等旧前端文件。
