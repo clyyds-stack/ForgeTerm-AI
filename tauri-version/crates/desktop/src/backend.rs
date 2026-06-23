@@ -434,6 +434,7 @@ impl DesktopBackend {
 
     pub fn open_ai_settings(&mut self) {
         self.close_popups();
+        self.load_saved_ai_key_into_input();
         self.show_ai_settings = true;
     }
 
@@ -902,6 +903,18 @@ impl DesktopBackend {
         self.save_ai_config_without_new_key();
     }
 
+    fn load_saved_ai_key_into_input(&mut self) {
+        let store = AiStore::new(app_data_dir());
+        match store.decrypt_config_api_key(&self.ai_config) {
+            Ok(Some(api_key)) => self.ai_key_input = api_key,
+            Ok(None) => self.ai_key_input.clear(),
+            Err(error) => {
+                self.ai_key_input.clear();
+                self.status_message = format!("操作失败：{error}");
+            }
+        }
+    }
+
     pub fn clear_ai_key(&mut self) {
         self.ai_key_input.clear();
         self.ai_config.api_key_encrypted = None;
@@ -1071,7 +1084,6 @@ impl DesktopBackend {
                 } else {
                     "AI Key 未配置".to_string()
                 };
-                self.ai_key_input.clear();
             }
             Err(error) => {
                 self.status_message = format!("操作失败：{error}");
