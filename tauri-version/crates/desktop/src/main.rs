@@ -350,7 +350,6 @@ impl App {
             .show(ui, |ui| {
                 ui.set_min_height(160.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("S").size(12.0).color(TokyoNight::COMMENT));
                     ui.label(
                         RichText::new("服务器列表")
                             .size(12.0)
@@ -396,10 +395,7 @@ impl App {
                                 },
                             );
                             if selected {
-                                let accent_rect = Rect::from_min_size(
-                                    row_rect.min,
-                                    Vec2::new(2.0, row_rect.height()),
-                                );
+                                let accent_rect = Rect::from_min_size(row_rect.min, Vec2::new(2.0, row_rect.height()));
                                 ui.painter().rect_filled(accent_rect, 1.0, TokyoNight::BLUE);
                             }
                             let content_rect = row_rect.shrink2(Vec2::new(10.0, 5.0));
@@ -414,22 +410,18 @@ impl App {
                             );
 
                             ui.allocate_new_ui(UiBuilder::new().max_rect(info_rect), |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new("S").size(12.0).color(TokyoNight::BLUE));
-                                    ui.vertical(|ui| {
-                                        ui.label(
-                                            RichText::new(&server.name)
-                                                .size(12.0)
-                                                .color(TokyoNight::FG_STRONG)
-                                                .strong(),
-                                        );
-                                        ui.label(
-                                            RichText::new(format!("{}@{}", server.username, server.host))
-                                                .size(10.5)
-                                                .color(TokyoNight::COMMENT),
-                                        );
-                                    });
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        RichText::new(&server.name)
+                                            .size(12.0)
+                                            .color(TokyoNight::FG_STRONG)
+                                            .strong(),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!("{}@{}", server.username, server.host))
+                                            .size(10.5)
+                                            .color(TokyoNight::COMMENT),
+                                    );
                                 });
                             });
                             ui.allocate_new_ui(UiBuilder::new().max_rect(actions_rect), |ui| {
@@ -451,10 +443,7 @@ impl App {
                                 });
                             });
                             if response.clicked() {
-                                let connected = self
-                                    .terminal_pages
-                                    .get(index)
-                                    .is_some_and(|terminal| terminal.connected);
+                                let connected = self.terminal_pages.get(index).is_some_and(|terminal| terminal.connected);
                                 self.backend.select_server_page(index, connected);
                             }
                             ui.add_space(3.0);
@@ -471,13 +460,13 @@ impl App {
                 .strong(),
         );
         ui.add_space(4.0);
-        let tunnel_state = if self.backend.tunnel_active { "on" } else { "off" };
-        let tunnel = sidebar_action_row(ui, "T", "隧道", tunnel_state);
+        let tunnel_state = if self.backend.tunnel_active { "已启用" } else { "未启用" };
+        let tunnel = sidebar_action_row(ui, "隧道", tunnel_state, self.backend.tunnel_active);
         if tunnel.clicked() {
             self.backend.open_tunnel_dialog();
         }
-        let ai_state = if self.backend.ai_configured { "on" } else { "off" };
-        let ai_settings = sidebar_action_row(ui, "A", "AI 设置", ai_state);
+        let ai_state = if self.backend.ai_configured { "已启用" } else { "未启用" };
+        let ai_settings = sidebar_action_row(ui, "AI 设置", ai_state, self.backend.ai_configured);
         if ai_settings.clicked() {
             self.backend.open_ai_settings();
         }
@@ -510,7 +499,7 @@ impl App {
                             .strong(),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if glyph_button(ui, "R", "刷新").clicked() {
+                        if refresh_glyph_button(ui, "刷新").clicked() {
                             if let Some(index) = selected_index {
                                 if let Some(terminal) = self.terminal_pages.get(index) {
                                     self.backend.refresh_current_server(terminal);
@@ -1348,46 +1337,46 @@ fn icon_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
 }
 
 fn window_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 30.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(36.0, 30.0), Sense::click());
     let hovered = response.hovered();
     let color = if hovered {
         if text == "x" {
-            TokyoNight::RED
+            Color32::from_rgb(238, 96, 94)
         } else {
-            TokyoNight::FG_STRONG
+            Color32::from_rgb(218, 225, 236)
         }
     } else {
-        TokyoNight::FG
+        Color32::from_rgb(158, 168, 180)
     };
-    let stroke = Stroke::new(1.35, color);
+    let stroke = Stroke::new(if hovered { 1.25 } else { 1.05 }, color);
     let center = rect.center();
     match text {
         "-" => {
             ui.painter().line_segment(
                 [
-                    egui::pos2(center.x - 5.5, center.y + 0.5),
-                    egui::pos2(center.x + 5.5, center.y + 0.5),
+                    egui::pos2(center.x - 4.8, center.y + 0.5),
+                    egui::pos2(center.x + 4.8, center.y + 0.5),
                 ],
                 stroke,
             );
         }
         "[]" => {
-            let icon = Rect::from_center_size(center, Vec2::new(10.0, 10.0));
+            let icon = Rect::from_center_size(center, Vec2::new(8.8, 8.8));
             ui.painter()
                 .rect_stroke(icon, 0.0, stroke, egui::StrokeKind::Outside);
         }
         "x" => {
             ui.painter().line_segment(
                 [
-                    egui::pos2(center.x - 5.0, center.y - 5.0),
-                    egui::pos2(center.x + 5.0, center.y + 5.0),
+                    egui::pos2(center.x - 4.6, center.y - 4.6),
+                    egui::pos2(center.x + 4.6, center.y + 4.6),
                 ],
                 stroke,
             );
             ui.painter().line_segment(
                 [
-                    egui::pos2(center.x + 5.0, center.y - 5.0),
-                    egui::pos2(center.x - 5.0, center.y + 5.0),
+                    egui::pos2(center.x + 4.6, center.y - 4.6),
+                    egui::pos2(center.x - 4.6, center.y + 4.6),
                 ],
                 stroke,
             );
@@ -1438,20 +1427,14 @@ fn add_server_button(ui: &mut Ui) -> egui::Response {
     response.on_hover_text("添加服务器")
 }
 
-fn glyph_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
+fn refresh_glyph_button(ui: &mut Ui, tooltip: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(28.0, 24.0), Sense::click());
     let color = if response.hovered() {
         TokyoNight::FG_STRONG
     } else {
         TokyoNight::COMMENT
     };
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        text,
-        egui::FontId::proportional(14.0),
-        color,
-    );
+    paint_refresh_tool(ui, rect.center(), color);
     response.on_hover_text(tooltip)
 }
 
@@ -1459,21 +1442,96 @@ fn server_action_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Respons
     let (rect, response) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
     let color = if response.hovered() {
         if text == "x" {
-            TokyoNight::RED
+            Color32::from_rgb(238, 96, 94)
         } else {
             TokyoNight::FG_STRONG
         }
     } else {
         TokyoNight::COMMENT
     };
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        text,
-        egui::FontId::proportional(12.0),
-        color,
-    );
+    match text {
+        ">" => paint_connect_tool(ui, rect.center(), color),
+        "x" => paint_server_delete_tool(ui, rect.center(), color),
+        "e" => paint_edit_tool(ui, rect.center(), color),
+        _ => {
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                text,
+                egui::FontId::proportional(12.0),
+                color,
+            );
+        }
+    }
     response.on_hover_text(tooltip)
+}
+
+fn paint_connect_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.25, color);
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 5.0, center.y),
+            egui::pos2(center.x + 4.0, center.y),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x + 1.0, center.y - 4.0),
+            egui::pos2(center.x + 5.0, center.y),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x + 1.0, center.y + 4.0),
+            egui::pos2(center.x + 5.0, center.y),
+        ],
+        stroke,
+    );
+}
+
+fn paint_server_delete_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.2, color);
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 4.2, center.y - 4.2),
+            egui::pos2(center.x + 4.2, center.y + 4.2),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x + 4.2, center.y - 4.2),
+            egui::pos2(center.x - 4.2, center.y + 4.2),
+        ],
+        stroke,
+    );
+}
+
+fn paint_edit_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.2, color);
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 4.5, center.y + 4.0),
+            egui::pos2(center.x + 3.5, center.y - 4.0),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x + 1.0, center.y - 5.0),
+            egui::pos2(center.x + 4.5, center.y - 1.5),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 5.0, center.y + 5.0),
+            egui::pos2(center.x - 1.8, center.y + 4.2),
+        ],
+        stroke,
+    );
 }
 
 fn form_label(ui: &mut Ui, text: &str) {
@@ -2095,49 +2153,43 @@ fn info_block(ui: &mut Ui, label: &str, body: &str, border: Color32, fill: Color
         });
 }
 
-fn sidebar_action_row(ui: &mut Ui, icon: &str, title: &str, description: &str) -> egui::Response {
+fn sidebar_action_row(ui: &mut Ui, title: &str, status: &str, active: bool) -> egui::Response {
     let width = ui.available_width().max(1.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
     let text_color = if response.hovered() {
-        TokyoNight::BLUE
-    } else {
         TokyoNight::FG_STRONG
+    } else {
+        TokyoNight::FG
     };
-    let muted_color = if response.hovered() {
-        Color32::from_rgb(124, 169, 255)
+    let status_color = if active {
+        if response.hovered() {
+            Color32::from_rgb(106, 207, 122)
+        } else {
+            Color32::from_rgb(78, 176, 96)
+        }
+    } else if response.hovered() {
+        Color32::from_rgb(164, 174, 187)
     } else {
         TokyoNight::COMMENT
     };
-    let painter = ui.painter();
-    let icon_pos = egui::pos2(rect.min.x + 8.0, rect.center().y);
-    let title_pos = egui::pos2(rect.min.x + 28.0, rect.center().y);
-    let desc_pos = egui::pos2(rect.max.x - 8.0, rect.center().y);
-
-    painter.text(
-        icon_pos,
-        Align2::LEFT_CENTER,
-        icon,
-        egui::FontId::proportional(12.0),
-        muted_color,
-    );
-    painter.text(
-        title_pos,
+    let dot_color = if active { TokyoNight::GREEN } else { Color32::from_rgb(82, 91, 104) };
+    ui.painter().circle_filled(egui::pos2(rect.min.x + 8.0, rect.center().y), 2.4, dot_color);
+    ui.painter().text(
+        egui::pos2(rect.min.x + 18.0, rect.center().y),
         Align2::LEFT_CENTER,
         title,
         egui::FontId::proportional(12.0),
         text_color,
     );
-    painter.text(
-        desc_pos,
+    ui.painter().text(
+        egui::pos2(rect.max.x - 8.0, rect.center().y),
         Align2::RIGHT_CENTER,
-        description,
+        status,
         egui::FontId::proportional(10.5),
-        muted_color,
+        status_color,
     );
-
     response
 }
-
 fn main() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
