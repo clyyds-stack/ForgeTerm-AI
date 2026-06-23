@@ -150,6 +150,8 @@ Add focused tests around pure workspace behavior:
 - selecting a server does not clear another server's terminal sessions
 - file workspace reset does not affect terminal sessions
 
+Status: completed on 2026-06-24. `workspace.rs` now has focused unit tests for session closing, invalid selection handling, and file workspace reset isolation.
+
 ## Non-Goals
 
 - Do not redesign the UI in this refactor.

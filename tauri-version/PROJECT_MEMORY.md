@@ -483,3 +483,5 @@ The current-server status card must not overlap the bottom action area. When rea
 每台服务器页面的文件管理状态必须归属 `ServerWorkspace.files`，不要再把 `file_manager`、目录缓存、SFTP worker、目录请求 receiver、传输 receiver 或传输进度放回 `DesktopBackend` 全局字段。`DesktopBackend` 可以保留 `refresh_files`、`open_remote_directory`、`upload_local_file`、`download_selected_remote_file` 等编排方法，但这些方法必须委托到当前选中服务器的 `FileWorkspace`。切换服务器只切换当前页面，不能清理其它服务器的文件管理路径、缓存、SFTP worker 或传输进度；删除服务器时才关闭并清理对应工作区。
 
 会话生命周期也必须通过 `DesktopBackend` 动作方法编排。UI 可以渲染当前终端组件，但连接服务器、新建并自动连接会话、关闭会话、选择会话、轮询终端连接事件都应调用后端方法，不要在 `main.rs` 中直接 `workspaces.get_mut(...).sessions` 后修改业务状态。
+
+`ServerWorkspace` 的核心不变量已有单元测试覆盖：删除最后一个会话必须留下一个空的未连接会话，删除选中会话后选中索引必须仍有效，非法会话选择必须被忽略，清理文件工作区不能影响终端会话。后续修改会话或文件工作区时至少运行 `cargo test -p ai-operations-assistant-desktop workspace::tests`。

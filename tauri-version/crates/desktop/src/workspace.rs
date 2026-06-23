@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::sync::mpsc;
 
@@ -114,5 +112,70 @@ impl FileWorkspace {
         self.pending_list = None;
         self.transfer_rx = None;
         self.transfer_progress = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn server() -> ServerProfile {
+        ServerProfile {
+            name: "test".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: "pw".to_string(),
+        }
+    }
+
+    #[test]
+    fn closing_last_session_leaves_one_empty_disconnected_session() {
+        let mut workspace = ServerWorkspace::new(server());
+        workspace.sessions[0].connected = true;
+
+        workspace.close_session(0);
+
+        assert_eq!(workspace.sessions.len(), 1);
+        assert_eq!(workspace.selected_session, 0);
+        assert!(!workspace.sessions[0].connected);
+    }
+
+    #[test]
+    fn closing_selected_session_keeps_selected_index_valid() {
+        let mut workspace = ServerWorkspace::new(server());
+        workspace.sessions[0].connected = true;
+        workspace.create_session();
+        workspace.sessions[1].connected = true;
+        workspace.create_session();
+        workspace.selected_session = 2;
+
+        workspace.close_session(1);
+
+        assert_eq!(workspace.sessions.len(), 2);
+        assert_eq!(workspace.selected_session, 1);
+        assert!(workspace.selected_terminal().is_some());
+    }
+
+    #[test]
+    fn invalid_session_selection_is_ignored() {
+        let mut workspace = ServerWorkspace::new(server());
+
+        workspace.select_session(10);
+
+        assert_eq!(workspace.selected_session, 0);
+    }
+
+    #[test]
+    fn clearing_file_workspace_does_not_touch_terminal_sessions() {
+        let mut workspace = ServerWorkspace::new(server());
+        workspace.sessions[0].connected = true;
+        workspace.files.state.current_path = "/var".to_string();
+
+        workspace.clear_file_workspace();
+
+        assert_eq!(workspace.sessions.len(), 1);
+        assert!(workspace.sessions[0].connected);
+        assert!(workspace.files.state.current_path.is_empty());
     }
 }
