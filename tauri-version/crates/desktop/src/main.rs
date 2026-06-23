@@ -3267,10 +3267,12 @@ fn sidebar_action_row(ui: &mut Ui, title: &str, status: &str, active: bool) -> e
     response
 }
 fn main() -> Result<(), eframe::Error> {
+    let window_size = [1320.0, 860.0];
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1320.0, 860.0])
+            .with_inner_size(window_size)
             .with_min_inner_size([1120.0, 720.0])
+            .with_position(centered_window_position(window_size))
             .with_decorations(false)
             .with_title("ForgeTerm AI"),
         ..Default::default()
@@ -3281,4 +3283,12 @@ fn main() -> Result<(), eframe::Error> {
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
+}
+
+fn centered_window_position(window_size: [f32; 2]) -> [f32; 2] {
+    const DEFAULT_SCREEN_SIZE: [f32; 2] = [1920.0, 1080.0];
+    [
+        ((DEFAULT_SCREEN_SIZE[0] - window_size[0]) * 0.5).max(0.0),
+        ((DEFAULT_SCREEN_SIZE[1] - window_size[1]) * 0.5).max(0.0),
+    ]
 }
