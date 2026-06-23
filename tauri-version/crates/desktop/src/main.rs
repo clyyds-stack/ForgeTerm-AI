@@ -185,6 +185,30 @@ impl App {
         self.backend.refresh_files("/");
     }
 
+    fn close_terminal_session(&mut self, server_index: usize, session_index: usize) {
+        let Some(sessions) = self.terminal_pages.get_mut(server_index) else {
+            return;
+        };
+        if session_index >= sessions.len() {
+            return;
+        }
+        let mut terminal = sessions.remove(session_index);
+        terminal.disconnect_and_clear();
+        if sessions.is_empty() {
+            sessions.push(TerminalPanel::default());
+        }
+        if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
+            *selected = if *selected > session_index {
+                *selected - 1
+            } else if *selected >= sessions.len() {
+                sessions.len().saturating_sub(1)
+            } else {
+                *selected
+            };
+        }
+        self.backend.status_message = "\u{5df2}\u{5220}\u{9664}\u{4f1a}\u{8bdd}".to_string();
+    }
+
     fn handle_terminal_submission(&mut self, input: String) {
         let input = input.trim().to_string();
         if input.is_empty() {
@@ -765,7 +789,12 @@ impl App {
                                 .unwrap_or_default();
 
                             for (index, connected, label) in sessions {
-                                if tab_chip(ui, &label, index == selected_index, connected).clicked() {
+                                let response = tab_chip(ui, index, &label, index == selected_index, connected);
+                                if response.close_clicked {
+                                    self.close_terminal_session(server_index, index);
+                                    break;
+                                }
+                                if response.tab_response.clicked() {
                                     if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
                                         *selected = index;
                                     }
@@ -1409,9 +1438,20 @@ fn install_fonts(ctx: &Context) {
     ctx.set_fonts(fonts);
 }
 
-fn tab_chip(ui: &mut Ui, text: &str, selected: bool, connected: bool) -> egui::Response {
+struct TabChipResponse {
+    tab_response: egui::Response,
+    close_clicked: bool,
+}
+
+fn tab_chip(
+    ui: &mut Ui,
+    session_index: usize,
+    text: &str,
+    selected: bool,
+    connected: bool,
+) -> TabChipResponse {
     let height = 24.0;
-    let width = (text.chars().count() as f32 * 7.0 + 32.0).clamp(72.0, 190.0);
+    let width = (text.chars().count() as f32 * 7.0 + 50.0).clamp(88.0, 206.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let fill = if selected {
         Color32::from_rgb(24, 30, 42)
@@ -1446,7 +1486,38 @@ fn tab_chip(ui: &mut Ui, text: &str, selected: bool, connected: bool) -> egui::R
         FontId::proportional(12.0),
         if selected { TokyoNight::FG_STRONG } else { TokyoNight::COMMENT },
     );
-    response
+
+    let close_rect = Rect::from_center_size(
+        egui::pos2(rect.right() - 12.0, rect.center().y),
+        Vec2::new(16.0, 16.0),
+    );
+    let close_id = ui.id().with(("close_terminal_session", session_index));
+    let close_response = ui.interact(close_rect, close_id, Sense::click());
+    let close_color = if close_response.hovered() {
+        Color32::from_rgb(218, 225, 236)
+    } else {
+        TokyoNight::COMMENT
+    };
+    let close_stroke = Stroke::new(1.15, close_color);
+    let center = close_rect.center();
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 3.3, center.y - 3.3),
+            egui::pos2(center.x + 3.3, center.y + 3.3),
+        ],
+        close_stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x + 3.3, center.y - 3.3),
+            egui::pos2(center.x - 3.3, center.y + 3.3),
+        ],
+        close_stroke,
+    );
+    TabChipResponse {
+        tab_response: response,
+        close_clicked: close_response.clicked(),
+    }
 }
 
 fn session_add_button(ui: &mut Ui) -> egui::Response {
