@@ -1679,15 +1679,19 @@ impl App {
                 ui.add_space(8.0);
                 let editor_height = (ui.available_height() - 4.0).max(120.0);
                 if loading {
+                    let editor_width = ui.available_width();
                     Frame::NONE
                         .fill(TokyoNight::INPUT)
                         .stroke(Stroke::new(1.0, TokyoNight::LINE))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
+                            ui.set_width(editor_width);
+                            ui.set_min_width(editor_width);
                             ui.set_min_height(editor_height);
                             ui.label(RichText::new("正在打开文件...").size(12.0).color(TokyoNight::COMMENT));
                         });
                 } else if let Some(editor) = self.backend.current_file_editor_mut() {
+                    let editor_width = ui.available_width();
                     let line_count = editor.content.lines().count().max(24);
                     let edit = TextEdit::multiline(&mut editor.content)
                         .font(FontId::new(13.0, FontFamily::Monospace))
@@ -1701,6 +1705,8 @@ impl App {
                         .stroke(Stroke::new(1.0, TokyoNight::LINE))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
+                            ui.set_width(editor_width);
+                            ui.set_min_width(editor_width);
                             ui.set_min_height(editor_height);
                             ScrollArea::both()
                                 .id_salt("remote_file_editor_scroll")
