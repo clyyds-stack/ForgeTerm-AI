@@ -120,7 +120,7 @@ impl AiEngine {
             .chat(
                 &messages,
                 config.behavior.command_suggestion_temperature,
-                Some(180),
+                Some(320),
                 Some("json_object"),
             )
             .await?;
@@ -138,7 +138,7 @@ impl AiEngine {
                             "query": user_request,
                             "recentTerminalOutput": clipped_output,
                             "previousInvalidResponse": response,
-                            "fix": "Return only one valid JSON object with string fields command and explanation. No Markdown. No prose."
+                            "fix": "Return only one valid JSON object with string fields command and explanation. No Markdown. No prose. If the query is a short Chinese operations phrase such as 扫描磁盘, infer a safe read-only diagnostic command instead of refusing."
                         })
                         .to_string(),
                     },
@@ -147,7 +147,7 @@ impl AiEngine {
                     .chat(
                         &retry_messages,
                         0.0,
-                        Some(180),
+                        Some(320),
                         Some("json_object"),
                     )
                     .await?;
