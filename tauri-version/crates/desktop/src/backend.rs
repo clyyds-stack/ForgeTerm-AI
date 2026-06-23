@@ -135,6 +135,7 @@ pub struct DesktopBackend {
     pub active_ai_model: String,
     pub model_list_loading: bool,
     pub available_models: Vec<String>,
+    pub model_picker_error: Option<String>,
     pub pending_ai_request: String,
     pub pending_suggestion: Option<CommandSuggestionData>,
     pub editable_command: String,
@@ -184,6 +185,7 @@ impl DesktopBackend {
             active_ai_model,
             model_list_loading: false,
             available_models: Vec::new(),
+            model_picker_error: None,
             pending_ai_request: String::new(),
             pending_suggestion: None,
             editable_command: String::new(),
@@ -893,6 +895,11 @@ impl DesktopBackend {
     }
 
     pub fn save_ai_config(&mut self) {
+        if self.available_models.is_empty() {
+            self.model_picker_error = Some("请先获取模型".to_string());
+            self.status_message = "请先获取模型".to_string();
+            return;
+        }
         let store = AiStore::new(app_data_dir());
         if !self.ai_key_input.trim().is_empty() {
             match store.protect_secret(self.ai_key_input.trim()) {
@@ -929,6 +936,7 @@ impl DesktopBackend {
     }
 
     pub fn fetch_available_models(&mut self) {
+        self.model_picker_error = None;
         let store = AiStore::new(app_data_dir());
         let config = self.ai_config.clone();
         let api_key = if !self.ai_key_input.trim().is_empty() {
@@ -972,6 +980,11 @@ impl DesktopBackend {
             Ok(Ok(models)) => {
                 let count = models.len();
                 self.available_models = models;
+                self.model_picker_error = if self.available_models.is_empty() {
+                    Some("未获取到模型".to_string())
+                } else {
+                    None
+                };
                 if !self.available_models.is_empty()
                     && !self
                         .available_models
@@ -987,18 +1000,21 @@ impl DesktopBackend {
             Ok(Err(error)) => {
                 self.model_list_loading = false;
                 self.model_list_rx = None;
+                self.model_picker_error = Some("获取模型失败".to_string());
                 self.status_message = format!("操作失败：{error}");
             }
             Err(mpsc::TryRecvError::Empty) => {}
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.model_list_loading = false;
                 self.model_list_rx = None;
+                self.model_picker_error = Some("获取模型失败".to_string());
                 self.status_message = "状态已更新".to_string();
             }
         }
     }
 
     pub fn set_model_from_list(&mut self, model: String) {
+        self.model_picker_error = None;
         self.ai_config.model = model.clone();
         if !self.ai_busy {
             self.active_ai_model = model;

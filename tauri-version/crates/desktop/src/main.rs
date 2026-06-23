@@ -1220,12 +1220,16 @@ impl App {
 
     fn render_model_picker(&mut self, ui: &mut Ui) {
         let popup_id = ui.make_persistent_id("model_picker_popup");
-        let display_model = if self.backend.available_models.is_empty() {
+        let has_error = self.backend.model_picker_error.is_some();
+        let display_model = if let Some(error) = self.backend.model_picker_error.as_deref() {
+            error
+        } else if self.backend.available_models.is_empty() {
             "请先获取模型"
         } else {
             &self.backend.ai_config.model
         };
-        let response = dark_dropdown_button(ui, display_model, 326.0);
+        let text_color = if has_error { TokyoNight::RED } else { TokyoNight::FG_STRONG };
+        let response = dark_dropdown_button_colored(ui, display_model, 326.0, text_color);
         if response.clicked() && !self.backend.available_models.is_empty() {
             ui.memory_mut(|memory| memory.toggle_popup(popup_id));
         }
@@ -1943,7 +1947,12 @@ fn dark_text_input(ui: &mut Ui, text: &mut String, width: f32, password: bool) -
         .password(password);
     ui.add_sized([width, 28.0], edit)
 }
-fn dark_dropdown_button(ui: &mut Ui, text: &str, width: f32) -> egui::Response {
+fn dark_dropdown_button_colored(
+    ui: &mut Ui,
+    text: &str,
+    width: f32,
+    text_color: Color32,
+) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
     let stroke = if response.hovered() {
         Stroke::new(1.0, TokyoNight::BLUE)
@@ -1959,7 +1968,7 @@ fn dark_dropdown_button(ui: &mut Ui, text: &str, width: f32) -> egui::Response {
         Align2::LEFT_CENTER,
         text,
         egui::FontId::proportional(12.0),
-        TokyoNight::FG_STRONG,
+        text_color,
     );
     ui.painter().text(
         egui::pos2(rect.max.x - 12.0, rect.center().y),
