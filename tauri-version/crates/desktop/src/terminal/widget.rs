@@ -347,6 +347,18 @@ impl TerminalPanel {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace)) {
             self.input_buffer.pop();
         }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::L)) {
+            self.clear_visible_screen();
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::U)) {
+            self.input_buffer.clear();
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::W)) {
+            pop_last_input_word(&mut self.input_buffer);
+            return;
+        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::C)) {
             self.send_raw("");
         }
@@ -477,6 +489,12 @@ impl TerminalPanel {
         }
     }
 
+    fn clear_visible_screen(&mut self) {
+        self.parser = Parser::new(self.rows, self.cols, 0);
+        self.output_buffer.clear();
+        self.screen_initialized = true;
+    }
+
     pub fn disconnect(&mut self) {
         self.connected = false;
         self._session = None;
@@ -499,6 +517,19 @@ impl TerminalPanel {
     }
     pub fn term_rows(&self) -> u16 {
         self.rows
+    }
+}
+
+fn pop_last_input_word(input: &mut String) {
+    while input.ends_with(char::is_whitespace) {
+        input.pop();
+    }
+    while input
+        .chars()
+        .last()
+        .is_some_and(|character| !character.is_whitespace())
+    {
+        input.pop();
     }
 }
 
@@ -657,5 +688,14 @@ mod tests {
             SshInput::Data(text) => assert_eq!(text, "ls\r"),
             SshInput::Resize { .. } => panic!("expected command data"),
         }
+    }
+
+    #[test]
+    fn ctrl_w_helper_removes_last_input_word() {
+        let mut input = "docker logs nginx ".to_string();
+
+        pop_last_input_word(&mut input);
+
+        assert_eq!(input, "docker logs ");
     }
 }

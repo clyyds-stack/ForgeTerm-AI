@@ -15,6 +15,59 @@ use eframe::egui::{
 };
 
 const DEFAULT_FILE_PANEL_HEIGHT: f32 = 230.0;
+const FILE_TABLE_MIN_WIDTHS: [f32; 6] = [120.0, 64.0, 64.0, 76.0, 76.0, 104.0];
+
+#[derive(Clone)]
+struct FileTableColumns {
+    widths: [f32; 6],
+    initialized: bool,
+}
+
+impl Default for FileTableColumns {
+    fn default() -> Self {
+        Self {
+            widths: [220.0, 90.0, 90.0, 110.0, 110.0, 160.0],
+            initialized: false,
+        }
+    }
+}
+
+impl FileTableColumns {
+    fn fit_to_width(&mut self, width: f32) {
+        if !self.initialized {
+            self.widths = [
+                (width * 0.28).max(FILE_TABLE_MIN_WIDTHS[0]),
+                (width * 0.12).max(FILE_TABLE_MIN_WIDTHS[1]),
+                (width * 0.12).max(FILE_TABLE_MIN_WIDTHS[2]),
+                (width * 0.14).max(FILE_TABLE_MIN_WIDTHS[3]),
+                (width * 0.14).max(FILE_TABLE_MIN_WIDTHS[4]),
+                (width * 0.20).max(FILE_TABLE_MIN_WIDTHS[5]),
+            ];
+            self.initialized = true;
+        }
+        let min_total = FILE_TABLE_MIN_WIDTHS.iter().sum::<f32>();
+        let target = width.max(min_total);
+        let current = self.widths.iter().sum::<f32>();
+        if current <= 0.0 {
+            return;
+        }
+        let delta = target - current;
+        self.widths[5] = (self.widths[5] + delta).max(FILE_TABLE_MIN_WIDTHS[5]);
+    }
+
+    fn drag_splitter(&mut self, index: usize, delta: f32) {
+        if index + 1 >= self.widths.len() {
+            return;
+        }
+        let left_min = FILE_TABLE_MIN_WIDTHS[index];
+        let right_min = FILE_TABLE_MIN_WIDTHS[index + 1];
+        let max_left_delta = self.widths[index + 1] - right_min;
+        let min_left_delta = left_min - self.widths[index];
+        let delta = delta.clamp(min_left_delta, max_left_delta);
+        self.widths[index] += delta;
+        self.widths[index + 1] -= delta;
+    }
+}
 
 pub struct TokyoNight;
 
@@ -67,6 +120,7 @@ pub struct App {
     command_dialog_pos: Option<Pos2>,
     error_dialog_pos: Option<Pos2>,
     file_panel_height: f32,
+    file_table_columns: FileTableColumns,
 }
 
 impl App {
@@ -82,6 +136,7 @@ impl App {
             command_dialog_pos: None,
             error_dialog_pos: None,
             file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
+            file_table_columns: FileTableColumns::default(),
         };
         app.sync_workspaces();
         app
@@ -873,22 +928,32 @@ impl App {
         let content_rect = rect.shrink2(Vec2::new(12.0, 10.0));
         ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
             ui.set_width(content_rect.width());
-            let risk_text = format!(
-                "风险提示：{}，{}",
-                risk_label(&suggestion.risk_level),
-                compact_inline_text(&suggestion.risk_note, 42)
-            );
-            ui.label(
-                RichText::new(risk_text)
+            let risk_color = if suggestion.risk_level == "high" {
+                TokyoNight::RED
+            } else if suggestion.risk_level == "medium" {
+                TokyoNight::YELLOW
+            } else {
+                TokyoNight::GREEN
+            };
+            ui.horizontal_centered(|ui| {
+                let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 14.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot_rect.center(), 3.2, risk_color);
+                ui.label(
+                    RichText::new(risk_label(&suggestion.risk_level))
+                        .size(12.0)
+                        .color(risk_color)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(compact_inline_text(
+                        &strip_risk_prefix(&suggestion.risk_note),
+                        48,
+                    ))
                     .size(12.0)
-                    .color(if suggestion.risk_level == "high" {
-                        TokyoNight::RED
-                    } else if suggestion.risk_level == "medium" {
-                        TokyoNight::YELLOW
-                    } else {
-                        TokyoNight::GREEN
-                    }),
-            );
+                    .color(TokyoNight::FG),
+                );
+            });
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
@@ -1083,25 +1148,21 @@ impl App {
                 self.render_file_toolbar_v3(ui);
 
                 let table_width = ui.available_width().max(1.0);
-                let name_w = (table_width * 0.28).max(150.0);
-                let size_w = (table_width * 0.12).max(70.0);
-                let type_w = (table_width * 0.12).max(70.0);
-                let owner_w = (table_width * 0.14).max(86.0);
-                let perm_w = (table_width * 0.14).max(86.0);
-                let fixed_w = name_w + size_w + type_w + owner_w + perm_w;
-                let modified_w = (table_width - fixed_w).max(116.0);
+                self.file_table_columns.fit_to_width(table_width);
+                let [name_w, size_w, type_w, owner_w, perm_w, modified_w] =
+                    self.file_table_columns.widths;
 
                 Grid::new("remote_file_header_v3")
                     .num_columns(6)
                     .spacing([0.0, 0.0])
                     .striped(false)
                     .show(ui, |ui| {
-                        file_table_header_light(ui, "名称", name_w);
-                        file_table_header_light(ui, "大小", size_w);
-                        file_table_header_light(ui, "类型", type_w);
-                        file_table_header_light(ui, "用户/组", owner_w);
-                        file_table_header_light(ui, "权限", perm_w);
-                        file_table_header_light(ui, "修改时间", modified_w);
+                        resizable_file_table_header(ui, "名称", 0, &mut self.file_table_columns);
+                        resizable_file_table_header(ui, "大小", 1, &mut self.file_table_columns);
+                        resizable_file_table_header(ui, "类型", 2, &mut self.file_table_columns);
+                        resizable_file_table_header(ui, "用户/组", 3, &mut self.file_table_columns);
+                        resizable_file_table_header(ui, "权限", 4, &mut self.file_table_columns);
+                        resizable_file_table_header(ui, "修改时间", 5, &mut self.file_table_columns);
                         ui.end_row();
                     });
 
@@ -2263,16 +2324,15 @@ fn soft_separator(ui: &mut Ui) {
     ui.add_space(8.0);
 }
 
-fn file_table_header_light(ui: &mut Ui, text: &str, width: f32) {
+fn resizable_file_table_header(
+    ui: &mut Ui,
+    text: &str,
+    index: usize,
+    columns: &mut FileTableColumns,
+) {
+    let width = columns.widths[index];
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, FileManagerLight::HEADER);
-    ui.painter().line_segment(
-        [
-            egui::pos2(rect.max.x, rect.min.y),
-            egui::pos2(rect.max.x, rect.max.y),
-        ],
-        Stroke::new(1.0, FileManagerLight::BORDER),
-    );
     ui.painter().line_segment(
         [
             egui::pos2(rect.min.x, rect.max.y),
@@ -2287,6 +2347,34 @@ fn file_table_header_light(ui: &mut Ui, text: &str, width: f32) {
         egui::FontId::proportional(13.0),
         FileManagerLight::TEXT,
     );
+    if index < 5 {
+        let splitter_rect = Rect::from_min_max(
+            egui::pos2(rect.max.x - 3.0, rect.min.y),
+            egui::pos2(rect.max.x + 3.0, rect.max.y),
+        );
+        let response = ui.interact(
+            splitter_rect,
+            ui.id().with(("file_col_split", index)),
+            Sense::click_and_drag(),
+        );
+        let color = if response.dragged() || response.hovered() {
+            Color32::from_rgb(92, 103, 118)
+        } else {
+            FileManagerLight::BORDER
+        };
+        ui.painter().line_segment(
+            [
+                egui::pos2(rect.max.x, rect.min.y),
+                egui::pos2(rect.max.x, rect.max.y),
+            ],
+            Stroke::new(1.0, color),
+        );
+        if response.dragged() {
+            let delta_x = ui.input(|input| input.pointer.delta().x);
+            columns.drag_splitter(index, delta_x);
+            ui.ctx().request_repaint();
+        }
+    }
 }
 
 fn file_table_cell_light(
@@ -2602,6 +2690,17 @@ fn compact_inline_text(text: &str, max_chars: usize) -> String {
                 .collect::<String>()
         )
     }
+}
+
+fn strip_risk_prefix(text: &str) -> String {
+    let mut value = text.trim();
+    for prefix in ["低风险：", "中风险：", "高风险：", "低风险:", "中风险:", "高风险:"] {
+        if let Some(stripped) = value.strip_prefix(prefix) {
+            value = stripped.trim();
+            break;
+        }
+    }
+    value.to_string()
 }
 
 fn paint_folder_icon(ui: &mut Ui, pos: Pos2) {
