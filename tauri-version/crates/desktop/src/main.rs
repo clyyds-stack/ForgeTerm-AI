@@ -11,9 +11,10 @@ use backend::{DesktopBackend, FileManagerState};
 use remote_files::FileTransferDirection;
 use eframe::egui::{
     self, Align, Align2, Area, Button, CentralPanel, Color32, Context, FontData, FontDefinitions,
-    FontFamily, FontId, Frame, Grid, Layout, Margin, Order, Pos2, Rect, RichText, ScrollArea, Sense,
-    Stroke, TextEdit, TopBottomPanel, Ui, UiBuilder, Vec2, ViewportCommand
+    FontFamily, FontId, Frame, Grid, Layout, Margin, Order, Pos2, Rect, RichText, ScrollArea,
+    Sense, Stroke, TextEdit, TextFormat, TopBottomPanel, Ui, UiBuilder, Vec2, ViewportCommand
 };
+use egui::text::LayoutJob;
 
 const DEFAULT_FILE_PANEL_HEIGHT: f32 = 230.0;
 const FILE_TABLE_MIN_WIDTHS: [f32; 6] = [120.0, 64.0, 64.0, 76.0, 76.0, 104.0];
@@ -1699,13 +1700,20 @@ impl App {
                         });
                 } else if let Some(editor) = self.backend.current_file_editor_mut() {
                     let editor_width = ui.available_width();
+                    let file_name = editor.name.clone();
                     let line_count = editor.content.lines().count().max(24);
+                    let mut layouter = move |ui: &Ui, text: &str, wrap_width: f32| {
+                        let mut job = highlight_editor_text(text, &file_name);
+                        job.wrap.max_width = wrap_width;
+                        ui.fonts(|fonts| fonts.layout_job(job))
+                    };
                     let edit = TextEdit::multiline(&mut editor.content)
                         .font(FontId::new(13.0, FontFamily::Monospace))
                         .text_color(TokyoNight::FG)
                         .desired_width(f32::INFINITY)
                         .desired_rows(line_count)
                         .lock_focus(true)
+                        .layouter(&mut layouter)
                         .frame(false);
                     Frame::NONE
                         .fill(TokyoNight::INPUT)
@@ -2241,6 +2249,160 @@ fn compact_pair(ui: &mut Ui, label: &str, value: &str) {
                 .monospace(),
         );
     });
+}
+
+fn highlight_editor_text(text: &str, file_name: &str) -> LayoutJob {
+    let language = SyntaxLanguage::from_file_name(file_name, text);
+    let font_id = FontId::new(13.0, FontFamily::Monospace);
+    let mut job = LayoutJob::default();
+    for line in text.split_inclusive('\n') {
+        highlight_line(&mut job, line, language, &font_id);
+    }
+    job
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SyntaxLanguage {
+    Plain,
+    Shell,
+    RustLike,
+    Config,
+    Json,
+}
+
+impl SyntaxLanguage {
+    fn from_file_name(file_name: &str, text: &str) -> Self {
+        let lower = file_name.to_ascii_lowercase();
+        let extension = lower.rsplit_once('.').map(|(_, extension)| extension);
+        match extension {
+            Some("sh" | "bash" | "zsh" | "service" | "env") => Self::Shell,
+            Some("rs" | "js" | "ts" | "tsx" | "jsx" | "go" | "java" | "c" | "h" | "cpp" | "hpp" | "py") => {
+                Self::RustLike
+            }
+            Some("json") => Self::Json,
+            Some("toml" | "yaml" | "yml" | "ini" | "conf" | "cfg" | "properties") => Self::Config,
+            _ if text.trim_start().starts_with('{') || text.trim_start().starts_with('[') => Self::Json,
+            _ => Self::Plain,
+        }
+    }
+
+    fn line_comment_prefix(self) -> Option<&'static str> {
+        match self {
+            Self::Shell | Self::Config => Some("#"),
+            Self::RustLike => Some("//"),
+            Self::Plain | Self::Json => None,
+        }
+    }
+}
+
+fn highlight_line(job: &mut LayoutJob, line: &str, language: SyntaxLanguage, font_id: &FontId) {
+    if let Some(prefix) = language.line_comment_prefix() {
+        if let Some(index) = line.find(prefix) {
+            highlight_code_span(job, &line[..index], language, font_id);
+            append_highlight(job, &line[index..], font_id, Color32::from_rgb(96, 118, 145));
+            return;
+        }
+    }
+    highlight_code_span(job, line, language, font_id);
+}
+
+fn highlight_code_span(job: &mut LayoutJob, text: &str, language: SyntaxLanguage, font_id: &FontId) {
+    let mut chars = text.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        if ch == '"' || ch == '\'' || ch == '`' {
+            let quote = ch;
+            let mut end = start + ch.len_utf8();
+            let mut escaped = false;
+            while let Some((index, next)) = chars.next() {
+                end = index + next.len_utf8();
+                if escaped {
+                    escaped = false;
+                    continue;
+                }
+                if next == '\\' {
+                    escaped = true;
+                    continue;
+                }
+                if next == quote {
+                    break;
+                }
+            }
+            append_highlight(job, &text[start..end], font_id, Color32::from_rgb(158, 206, 106));
+        } else if is_identifier_start(ch) {
+            let mut end = start + ch.len_utf8();
+            while let Some((index, next)) = chars.peek().copied() {
+                if !is_identifier_continue(next) {
+                    break;
+                }
+                chars.next();
+                end = index + next.len_utf8();
+            }
+            let word = &text[start..end];
+            let color = if is_keyword(word, language) {
+                Color32::from_rgb(122, 162, 247)
+            } else if matches!(language, SyntaxLanguage::Config | SyntaxLanguage::Json)
+                && chars.peek().is_some_and(|(_, next)| *next == ':')
+            {
+                Color32::from_rgb(224, 175, 104)
+            } else {
+                TokyoNight::FG
+            };
+            append_highlight(job, word, font_id, color);
+        } else if ch.is_ascii_digit() {
+            let mut end = start + ch.len_utf8();
+            while let Some((index, next)) = chars.peek().copied() {
+                if !(next.is_ascii_hexdigit() || matches!(next, '.' | '_' | 'x' | 'X')) {
+                    break;
+                }
+                chars.next();
+                end = index + next.len_utf8();
+            }
+            append_highlight(job, &text[start..end], font_id, Color32::from_rgb(255, 158, 100));
+        } else {
+            let end = start + ch.len_utf8();
+            let color = if matches!(ch, '{' | '}' | '[' | ']' | '(' | ')' | ':' | '=' | '<' | '>' | '/' | '|') {
+                Color32::from_rgb(187, 154, 247)
+            } else {
+                TokyoNight::FG
+            };
+            append_highlight(job, &text[start..end], font_id, color);
+        }
+    }
+}
+
+fn append_highlight(job: &mut LayoutJob, text: &str, font_id: &FontId, color: Color32) {
+    if text.is_empty() {
+        return;
+    }
+    job.append(text, 0.0, TextFormat::simple(font_id.clone(), color));
+}
+
+fn is_identifier_start(ch: char) -> bool {
+    ch == '_' || ch.is_ascii_alphabetic()
+}
+
+fn is_identifier_continue(ch: char) -> bool {
+    ch == '_' || ch == '-' || ch.is_ascii_alphanumeric()
+}
+
+fn is_keyword(word: &str, language: SyntaxLanguage) -> bool {
+    match language {
+        SyntaxLanguage::Shell => matches!(
+            word,
+            "if" | "then" | "else" | "elif" | "fi" | "for" | "while" | "do" | "done" | "case"
+                | "esac" | "function" | "export" | "local" | "readonly" | "set" | "unset"
+        ),
+        SyntaxLanguage::RustLike => matches!(
+            word,
+            "as" | "async" | "await" | "break" | "case" | "catch" | "class" | "const" | "continue"
+                | "def" | "else" | "enum" | "false" | "fn" | "for" | "from" | "function" | "if"
+                | "impl" | "import" | "in" | "let" | "loop" | "match" | "mod" | "mut" | "new"
+                | "none" | "null" | "pub" | "return" | "self" | "static" | "struct" | "super"
+                | "this" | "throw" | "trait" | "true" | "try" | "type" | "use" | "var" | "while"
+        ),
+        SyntaxLanguage::Config | SyntaxLanguage::Json => matches!(word, "true" | "false" | "null"),
+        SyntaxLanguage::Plain => false,
+    }
 }
 
 fn format_rate(bytes_per_sec: f32) -> String {
