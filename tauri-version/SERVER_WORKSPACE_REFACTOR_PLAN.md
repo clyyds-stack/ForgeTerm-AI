@@ -108,6 +108,8 @@ Verification:
 - Store `metrics` inside each workspace.
 - Keep `refresh_server_metrics(index)` behavior through selected workspace or indexed workspace.
 
+Status: completed on 2026-06-24. `ServerWorkspace.metrics` now owns per-server metrics. `DesktopBackend.server_metrics` has been removed.
+
 Verification:
 
 - Switching servers switches CPU/memory/disk/load display.

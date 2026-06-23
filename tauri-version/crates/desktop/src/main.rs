@@ -361,9 +361,9 @@ impl App {
                     .and_then(|index| {
                         let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
                         connected
-                            .then(|| self.backend.server_metrics.get(index))
+                            .then(|| self.backend.workspaces.get(index))
                             .flatten()
-                            .and_then(|metrics| metrics.as_ref())
+                            .and_then(|workspace| workspace.metrics.as_ref())
                     })
                     .is_some();
                 let status_actions_gap = 12.0;
@@ -608,7 +608,12 @@ impl App {
                                 .color(TokyoNight::COMMENT),
                         );
                         if current_connected {
-                            if let Some(Some(metrics)) = self.backend.server_metrics.get(index) {
+                            if let Some(metrics) = self
+                                .backend
+                                .workspaces
+                                .get(index)
+                                .and_then(|workspace| workspace.metrics.as_ref())
+                            {
                                 ui.add_space(6.0);
                                 metric_bar(ui, "CPU", metrics.cpu_percent);
                                 metric_bar(ui, "内存", metrics.memory_percent);

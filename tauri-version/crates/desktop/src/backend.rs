@@ -143,7 +143,6 @@ pub struct DesktopBackend {
     pub error_dialog: Option<String>,
     pub file_manager: FileManagerState,
     file_cache: HashMap<String, RemoteDirectoryListing>,
-    pub server_metrics: Vec<Option<ServerMetrics>>,
     pub status_message: String,
     pub transfer_progress: Option<TransferProgressState>,
     ai_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
@@ -166,7 +165,6 @@ impl DesktopBackend {
             Ok(servers) => (servers, "未连接".to_string()),
             Err(error) => (Vec::new(), format!("加载服务器失败：{error}")),
         };
-        let server_metrics = vec![None; servers.len()];
         let workspaces = servers
             .iter()
             .cloned()
@@ -199,7 +197,6 @@ impl DesktopBackend {
             error_dialog: None,
             file_manager: FileManagerState::default(),
             file_cache: HashMap::new(),
-            server_metrics,
             status_message,
             transfer_progress: None,
             ai_rx: None,
@@ -227,12 +224,6 @@ impl DesktopBackend {
         }
         for (workspace, server) in self.workspaces.iter_mut().zip(self.servers.iter()) {
             workspace.server = server.clone();
-        }
-        while self.server_metrics.len() < self.servers.len() {
-            self.server_metrics.push(None);
-        }
-        while self.server_metrics.len() > self.servers.len() {
-            self.server_metrics.pop();
         }
     }
 
@@ -274,9 +265,9 @@ impl DesktopBackend {
         self.selected_server = Some(index);
         if connected {
             if self
-                .server_metrics
+                .workspaces
                 .get(index)
-                .and_then(|metrics| metrics.as_ref())
+                .and_then(|workspace| workspace.metrics.as_ref())
                 .is_none()
             {
                 self.refresh_server_metrics(index);
@@ -348,7 +339,6 @@ impl DesktopBackend {
         };
 
         let old_servers = self.servers.clone();
-        let old_metrics = self.server_metrics.clone();
         let is_editing = self.editing_server.is_some();
         let selected_index = if let Some(index) = self.editing_server {
             if index >= self.servers.len() {
@@ -356,13 +346,14 @@ impl DesktopBackend {
                 return;
             }
             self.servers[index] = server;
-            if let Some(metrics) = self.server_metrics.get_mut(index) {
-                *metrics = None;
+            if let Some(workspace) = self.workspaces.get_mut(index) {
+                workspace.server = self.servers[index].clone();
+                workspace.metrics = None;
             }
             index
         } else {
+            self.workspaces.push(ServerWorkspace::new(server.clone()));
             self.servers.push(server);
-            self.server_metrics.push(None);
             self.servers.len() - 1
         };
 
@@ -374,7 +365,6 @@ impl DesktopBackend {
                 .cloned()
                 .map(ServerWorkspace::new)
                 .collect();
-            self.server_metrics = old_metrics;
             self.status_message = format!("操作失败：{error}");
             return;
         }
@@ -403,7 +393,6 @@ impl DesktopBackend {
         }
 
         let old_servers = self.servers.clone();
-        let old_metrics = self.server_metrics.clone();
         let old_selected = self.selected_server;
         let was_selected = self.selected_server == Some(index);
         if index < self.workspaces.len() {
@@ -412,9 +401,6 @@ impl DesktopBackend {
             workspace.clear_file_workspace();
         }
         self.servers.remove(index);
-        if index < self.server_metrics.len() {
-            self.server_metrics.remove(index);
-        }
         self.selected_server = match self.selected_server {
             Some(selected) if selected == index => None,
             Some(selected) if selected > index => Some(selected - 1),
@@ -423,7 +409,12 @@ impl DesktopBackend {
 
         if let Err(error) = self.persist_servers() {
             self.servers = old_servers;
-            self.server_metrics = old_metrics;
+            self.workspaces = self
+                .servers
+                .iter()
+                .cloned()
+                .map(ServerWorkspace::new)
+                .collect();
             self.selected_server = old_selected;
             self.status_message = format!("操作失败：{error}");
             return;
@@ -443,15 +434,15 @@ impl DesktopBackend {
         };
         match rx.try_recv() {
             Ok((index, Ok(metrics))) => {
-                if let Some(slot) = self.server_metrics.get_mut(index) {
-                    *slot = Some(metrics);
+                if let Some(workspace) = self.workspaces.get_mut(index) {
+                    workspace.metrics = Some(metrics);
                 }
                 self.status_rx = None;
                 self.status_message = "状态已更新".to_string();
             }
             Ok((index, Err(error))) => {
-                if let Some(slot) = self.server_metrics.get_mut(index) {
-                    *slot = None;
+                if let Some(workspace) = self.workspaces.get_mut(index) {
+                    workspace.metrics = None;
                 }
                 self.status_rx = None;
                 self.status_message = format!("操作失败：{error}");
