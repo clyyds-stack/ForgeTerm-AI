@@ -1688,11 +1688,12 @@ impl App {
                             ui.label(RichText::new("正在打开文件...").size(12.0).color(TokyoNight::COMMENT));
                         });
                 } else if let Some(editor) = self.backend.current_file_editor_mut() {
+                    let line_count = editor.content.lines().count().max(24);
                     let edit = TextEdit::multiline(&mut editor.content)
                         .font(FontId::new(13.0, FontFamily::Monospace))
                         .text_color(TokyoNight::FG)
                         .desired_width(f32::INFINITY)
-                        .desired_rows(24)
+                        .desired_rows(line_count)
                         .lock_focus(true)
                         .frame(false);
                     Frame::NONE
@@ -1701,7 +1702,16 @@ impl App {
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
                             ui.set_min_height(editor_height);
-                            ui.add_sized(Vec2::new(ui.available_width(), editor_height), edit);
+                            ScrollArea::both()
+                                .id_salt("remote_file_editor_scroll")
+                                .auto_shrink([false, false])
+                                .max_height(editor_height)
+                                .show(ui, |ui| {
+                                    ui.add_sized(
+                                        Vec2::new(ui.available_width().max(900.0), editor_height),
+                                        edit,
+                                    );
+                                });
                         });
                 }
             });
