@@ -28,6 +28,13 @@ pub struct RemoteDirectoryListing {
     pub entries: Vec<RemoteFileEntry>,
 }
 
+#[derive(Clone, Debug)]
+pub struct RemoteTextFile {
+    pub path: String,
+    pub name: String,
+    pub content: String,
+}
+
 pub enum SftpWorkerRequest {
     List {
         path: String,
@@ -261,6 +268,53 @@ pub fn download_file(
     })
 }
 
+pub fn read_text_file(
+    server: ServerProfile,
+    remote_path: String,
+    file_name: String,
+) -> Result<RemoteTextFile, String> {
+    block_sftp_value(async move {
+        let connection = connect_sftp(&server).await?;
+        let mut remote = connection
+            .sftp
+            .open(remote_path.clone())
+            .await
+            .map_err(|error| format!("SFTP open remote file failed: {error}"))?;
+        let mut bytes = Vec::new();
+        remote
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|error| format!("SFTP read remote file failed: {error}"))?;
+        connection.close().await;
+        decode_text_file(remote_path, file_name, bytes)
+    })
+}
+
+pub fn write_text_file(
+    server: ServerProfile,
+    remote_path: String,
+    content: String,
+) -> Result<(), String> {
+    block_sftp_value(async move {
+        let connection = connect_sftp(&server).await?;
+        let mut remote = connection
+            .sftp
+            .create(remote_path)
+            .await
+            .map_err(|error| format!("SFTP create remote file failed: {error}"))?;
+        remote
+            .write_all(content.as_bytes())
+            .await
+            .map_err(|error| format!("SFTP write remote file failed: {error}"))?;
+        remote
+            .shutdown()
+            .await
+            .map_err(|error| format!("SFTP close remote file failed: {error}"))?;
+        connection.close().await;
+        Ok(())
+    })
+}
+
 async fn copy_with_progress<R, W>(
     reader: &mut R,
     writer: &mut W,
@@ -334,6 +388,38 @@ where
         .build()
         .map_err(|error| format!("File manager runtime failed: {error}"))?
         .block_on(future)
+}
+
+fn block_sftp_value<F, T>(future: F) -> Result<T, String>
+where
+    F: std::future::Future<Output = Result<T, String>>,
+{
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("File manager runtime failed: {error}"))?
+        .block_on(future)
+}
+
+fn decode_text_file(
+    path: String,
+    name: String,
+    bytes: Vec<u8>,
+) -> Result<RemoteTextFile, String> {
+    const MAX_TEXT_FILE_BYTES: usize = 1024 * 1024;
+    if bytes.len() > MAX_TEXT_FILE_BYTES {
+        return Err("文件过大，暂不支持编辑超过 1 MB 的文件".to_string());
+    }
+    if bytes.contains(&0) {
+        return Err("二进制文件不能打开".to_string());
+    }
+    let content = String::from_utf8(bytes)
+        .map_err(|_| "文件不是 UTF-8 文本，暂不支持打开".to_string())?;
+    Ok(RemoteTextFile {
+        path,
+        name,
+        content,
+    })
 }
 
 async fn list_directory_async(
@@ -562,5 +648,34 @@ fn join_remote_path(base: &str, name: &str) -> String {
         format!("/{name}")
     } else {
         format!("{}/{}", base.trim_end_matches('/'), name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_utf8_text_file() {
+        let file = decode_text_file(
+            "/tmp/a.txt".to_string(),
+            "a.txt".to_string(),
+            b"hello\nworld".to_vec(),
+        )
+        .expect("text file should open");
+
+        assert_eq!(file.content, "hello\nworld");
+    }
+
+    #[test]
+    fn rejects_binary_file_with_nul_byte() {
+        let error = decode_text_file(
+            "/tmp/a.bin".to_string(),
+            "a.bin".to_string(),
+            vec![0, 1, 2, 3],
+        )
+        .expect_err("binary file should be rejected");
+
+        assert!(error.contains("二进制"));
     }
 }

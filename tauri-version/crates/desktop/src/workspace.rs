@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
 
-use crate::backend::{FileManagerState, ServerProfile, TransferProgressState};
+use crate::backend::{FileEditorState, FileManagerState, ServerProfile, TransferProgressState};
 use crate::remote_files::{
     FileTransferEvent, RemoteDirectoryListing, SftpWorkerRequest, SftpWorkerTx,
 };
@@ -87,6 +87,7 @@ pub struct FileWorkspace {
     pub pending_list: Option<mpsc::Receiver<Result<RemoteDirectoryListing, String>>>,
     pub transfer_rx: Option<mpsc::Receiver<FileTransferEvent>>,
     pub transfer_progress: Option<TransferProgressState>,
+    pub editor: FileEditorState,
 }
 
 impl Default for FileWorkspace {
@@ -98,6 +99,7 @@ impl Default for FileWorkspace {
             pending_list: None,
             transfer_rx: None,
             transfer_progress: None,
+            editor: FileEditorState::default(),
         }
     }
 }
@@ -112,6 +114,7 @@ impl FileWorkspace {
         self.pending_list = None;
         self.transfer_rx = None;
         self.transfer_progress = None;
+        self.editor = FileEditorState::default();
     }
 }
 

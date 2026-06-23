@@ -1193,8 +1193,12 @@ impl App {
                                                 state.rename_name.clear();
                                             }
                                         }
-                                    } else if entry.is_dir && response.double_clicked() {
-                                        self.backend.open_remote_directory(entry.path.clone());
+                                    } else if response.double_clicked() {
+                                        if entry.is_dir {
+                                            self.backend.open_remote_directory(entry.path.clone());
+                                        } else {
+                                            self.backend.open_remote_file_editor(entry.clone());
+                                        }
                                     } else if response.clicked() {
                                         self.backend.select_remote_entry(entry.clone());
                                     }
@@ -1537,6 +1541,111 @@ impl App {
             });
     }
 
+    fn render_file_editor(&mut self, ctx: &Context) {
+        let Some(editor) = self.backend.current_file_editor() else {
+            return;
+        };
+        if !editor.open {
+            return;
+        }
+        let dirty = editor.dirty();
+        let loading = editor.loading;
+        let saving = editor.saving;
+        let title = if dirty {
+            format!("{} *", editor.name)
+        } else {
+            editor.name.clone()
+        };
+        let status = editor.status.clone();
+        let size = Vec2::new(760.0, 520.0);
+        let pos = popup_pos(ctx, &mut self.command_dialog_pos, size);
+
+        if ctx.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::S)) {
+            self.backend.save_open_file_editor();
+        }
+        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.backend.close_file_editor();
+            return;
+        }
+
+        egui::Window::new("file_editor")
+            .collapsible(false)
+            .resizable(true)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .default_size(size)
+            .frame(
+                Frame::NONE
+                    .fill(Color32::from_rgb(17, 22, 30))
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                    .corner_radius(4.0)
+                    .inner_margin(Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                let width = ui.available_width();
+                drag_popup_title_bar(ui, &mut self.command_dialog_pos, width);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(title)
+                            .size(14.0)
+                            .color(TokyoNight::FG_STRONG)
+                            .strong(),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(status).size(11.0).color(TokyoNight::COMMENT));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.close_file_editor();
+                        }
+                    });
+                });
+                soft_separator(ui);
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let save_label = if saving { "保存中" } else { "保存" };
+                    if primary_button(ui, save_label).clicked() && !saving && !loading {
+                        self.backend.save_open_file_editor();
+                    }
+                    if secondary_button(ui, "关闭").clicked() {
+                        self.backend.close_file_editor();
+                    }
+                    ui.label(
+                        RichText::new("Ctrl+S 保存  Ctrl+A 全选  Ctrl+Z 撤销  Ctrl+Y 重做  Esc 关闭")
+                            .size(11.0)
+                            .color(TokyoNight::COMMENT),
+                    );
+                });
+                ui.add_space(8.0);
+                let editor_height = (ui.available_height() - 4.0).max(120.0);
+                if loading {
+                    Frame::NONE
+                        .fill(TokyoNight::INPUT)
+                        .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_min_height(editor_height);
+                            ui.label(RichText::new("正在打开文件...").size(12.0).color(TokyoNight::COMMENT));
+                        });
+                } else if let Some(editor) = self.backend.current_file_editor_mut() {
+                    let edit = TextEdit::multiline(&mut editor.content)
+                        .font(FontId::new(13.0, FontFamily::Monospace))
+                        .text_color(TokyoNight::FG)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(24)
+                        .lock_focus(true)
+                        .frame(false);
+                    Frame::NONE
+                        .fill(TokyoNight::INPUT)
+                        .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_min_height(editor_height);
+                            ui.add_sized(Vec2::new(ui.available_width(), editor_height), edit);
+                        });
+                }
+            });
+    }
+
     fn render_error_dialog(&mut self, ctx: &Context) {
         let Some(message) = self.backend.error_dialog.clone() else {
             return;
@@ -1605,6 +1714,7 @@ impl eframe::App for App {
         self.render_server_sheet(ctx);
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
+        self.render_file_editor(ctx);
         self.render_ai_explanation_dialog(ctx);
         self.render_error_dialog(ctx);
     }

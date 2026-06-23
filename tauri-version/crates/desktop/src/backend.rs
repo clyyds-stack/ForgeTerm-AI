@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use crate::remote_files::{
     self, FileTransferDirection, FileTransferEvent, RemoteDirectoryListing, RemoteFileEntry,
-    SftpWorkerRequest,
+    RemoteTextFile, SftpWorkerRequest,
 };
 use crate::remote_status::{self, ServerMetrics};
 use crate::workspace::{FileWorkspace, ServerWorkspace};
@@ -92,6 +92,30 @@ pub struct FileManagerState {
     pub new_dir_name: String,
     pub renaming_entry: Option<RemoteFileEntry>,
     pub rename_name: String,
+}
+
+pub enum FileEditorResult {
+    Opened(Result<RemoteTextFile, String>),
+    Saved(Result<(), String>),
+}
+
+#[derive(Default)]
+pub struct FileEditorState {
+    pub open: bool,
+    pub loading: bool,
+    pub saving: bool,
+    pub path: String,
+    pub name: String,
+    pub content: String,
+    pub original_content: String,
+    pub status: String,
+    pub rx: Option<mpsc::Receiver<FileEditorResult>>,
+}
+
+impl FileEditorState {
+    pub fn dirty(&self) -> bool {
+        self.content != self.original_content
+    }
 }
 
 impl Default for FileManagerState {
@@ -355,6 +379,14 @@ impl DesktopBackend {
 
     pub fn current_file_state_mut(&mut self) -> Option<&mut FileManagerState> {
         self.current_files_mut().map(|files| &mut files.state)
+    }
+
+    pub fn current_file_editor(&self) -> Option<&FileEditorState> {
+        self.current_files().map(|files| &files.editor)
+    }
+
+    pub fn current_file_editor_mut(&mut self) -> Option<&mut FileEditorState> {
+        self.current_files_mut().map(|files| &mut files.editor)
     }
 
     pub fn current_transfer_progress(&self) -> Option<&TransferProgressState> {
@@ -731,6 +763,82 @@ impl DesktopBackend {
         }
     }
 
+    pub fn open_remote_file_editor(&mut self, entry: RemoteFileEntry) {
+        if entry.is_dir {
+            self.open_remote_directory(entry.path);
+            return;
+        }
+        if entry.size_bytes.is_some_and(|size| size > 1024 * 1024) {
+            self.error_dialog = Some("文件过大，暂不支持编辑超过 1 MB 的文件。".to_string());
+            self.status_message = "文件过大".to_string();
+            return;
+        }
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "请先选择服务器".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        if let Some(editor) = self.current_file_editor_mut() {
+            editor.open = true;
+            editor.loading = true;
+            editor.saving = false;
+            editor.path = entry.path.clone();
+            editor.name = entry.name.clone();
+            editor.content.clear();
+            editor.original_content.clear();
+            editor.status = "正在打开".to_string();
+            editor.rx = Some(rx);
+        }
+        self.status_message = "正在打开文件".to_string();
+        thread::Builder::new()
+            .name("remote-file-editor-open".to_string())
+            .spawn(move || {
+                let result = remote_files::read_text_file(server, entry.path, entry.name);
+                let _ = tx.send(FileEditorResult::Opened(result));
+            })
+            .ok();
+    }
+
+    pub fn save_open_file_editor(&mut self) {
+        let Some((path, content)) = self.current_file_editor().and_then(|editor| {
+            editor.open.then(|| (editor.path.clone(), editor.content.clone()))
+        }) else {
+            return;
+        };
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "请先选择服务器".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        if let Some(editor) = self.current_file_editor_mut() {
+            editor.saving = true;
+            editor.status = "正在保存".to_string();
+            editor.rx = Some(rx);
+        }
+        self.status_message = "正在保存文件".to_string();
+        thread::Builder::new()
+            .name("remote-file-editor-save".to_string())
+            .spawn(move || {
+                let result = remote_files::write_text_file(server, path, content);
+                let _ = tx.send(FileEditorResult::Saved(result));
+            })
+            .ok();
+    }
+
+    pub fn close_file_editor(&mut self) {
+        if let Some(editor) = self.current_file_editor_mut() {
+            *editor = FileEditorState::default();
+        }
+    }
+
     pub fn delete_selected_remote_entry(&mut self) {
         let Some(entry) = self
             .current_file_state()
@@ -1022,6 +1130,7 @@ impl DesktopBackend {
 
     pub fn poll_file_manager(&mut self) {
         self.poll_transfer_progress();
+        self.poll_file_editor();
         let Some(files) = self.current_files_mut() else {
             return;
         };
@@ -1043,6 +1152,59 @@ impl DesktopBackend {
                 files.state.loading = false;
                 files.pending_list = None;
                 self.status_message = "目录刷新失败".to_string();
+            }
+        }
+    }
+
+    fn poll_file_editor(&mut self) {
+        let Some(files) = self.current_files_mut() else {
+            return;
+        };
+        let Some(rx) = &files.editor.rx else {
+            return;
+        };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                files.editor.loading = false;
+                files.editor.saving = false;
+                files.editor.rx = None;
+                self.status_message = "文件操作失败".to_string();
+                return;
+            }
+        };
+        files.editor.rx = None;
+        match result {
+            FileEditorResult::Opened(Ok(file)) => {
+                files.editor.open = true;
+                files.editor.loading = false;
+                files.editor.saving = false;
+                files.editor.path = file.path;
+                files.editor.name = file.name;
+                files.editor.content = file.content.clone();
+                files.editor.original_content = file.content;
+                files.editor.status = "已打开".to_string();
+                self.status_message = "文件已打开".to_string();
+            }
+            FileEditorResult::Opened(Err(error)) => {
+                files.editor.loading = false;
+                files.editor.saving = false;
+                files.editor.open = false;
+                self.error_dialog = Some(error.clone());
+                self.status_message = format!("操作失败：{error}");
+            }
+            FileEditorResult::Saved(Ok(())) => {
+                files.editor.saving = false;
+                files.editor.original_content = files.editor.content.clone();
+                files.editor.status = "已保存".to_string();
+                self.status_message = "文件已保存".to_string();
+            }
+            FileEditorResult::Saved(Err(error)) => {
+                files.editor.saving = false;
+                files.editor.status = "保存失败".to_string();
+                self.error_dialog = Some(error.clone());
+                self.status_message = format!("操作失败：{error}");
             }
         }
     }
