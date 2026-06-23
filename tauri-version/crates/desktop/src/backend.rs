@@ -19,6 +19,14 @@ use crate::remote_files::{
 use crate::remote_status::{self, ServerMetrics};
 use crate::workspace::{FileWorkspace, ServerWorkspace};
 
+struct DeferredConnectionRefresh {
+    server_index: usize,
+    metrics_at: Instant,
+    files_at: Instant,
+    metrics_started: bool,
+    files_started: bool,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ServerProfile {
     pub name: String,
@@ -222,6 +230,7 @@ pub struct DesktopBackend {
     model_list_rx: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
     last_model_fetch_base_url: Option<String>,
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
+    deferred_connection_refreshes: Vec<DeferredConnectionRefresh>,
 }
 
 impl DesktopBackend {
@@ -273,6 +282,7 @@ impl DesktopBackend {
             model_list_rx: None,
             last_model_fetch_base_url: None,
             status_rx: None,
+            deferred_connection_refreshes: Vec::new(),
         }
     }
 
@@ -367,7 +377,14 @@ impl DesktopBackend {
             {
                 self.refresh_server_metrics(index);
             }
-            self.refresh_files("/");
+            let needs_initial_files = self
+                .workspaces
+                .get(index)
+                .map(|workspace| workspace.files.state.current_path.is_empty())
+                .unwrap_or(false);
+            if needs_initial_files {
+                self.refresh_files("/");
+            }
             self.status_message = "已切换服务器".to_string();
         } else {
             self.clear_file_manager();
@@ -439,12 +456,60 @@ impl DesktopBackend {
         let mut changed = false;
         for server_index in connected_servers {
             if self.selected_server == Some(server_index) {
-                self.refresh_server_metrics(server_index);
-                self.refresh_files("/");
+                self.schedule_connection_refresh(server_index);
+                self.status_message = "SSH 已连接".to_string();
                 changed = true;
             }
         }
         changed
+    }
+
+    pub fn poll_deferred_connection_refreshes(&mut self) -> bool {
+        let now = Instant::now();
+        let mut changed = false;
+        let mut index = 0;
+        while index < self.deferred_connection_refreshes.len() {
+            let server_index = self.deferred_connection_refreshes[index].server_index;
+            if now >= self.deferred_connection_refreshes[index].metrics_at
+                && !self.deferred_connection_refreshes[index].metrics_started
+            {
+                self.deferred_connection_refreshes[index].metrics_started = true;
+                self.refresh_server_metrics(server_index);
+                changed = true;
+            }
+            if now >= self.deferred_connection_refreshes[index].files_at
+                && !self.deferred_connection_refreshes[index].files_started
+            {
+                self.deferred_connection_refreshes[index].files_started = true;
+                self.refresh_files("/");
+                changed = true;
+            }
+            if self.deferred_connection_refreshes[index].metrics_started
+                && self.deferred_connection_refreshes[index].files_started
+            {
+                self.deferred_connection_refreshes.remove(index);
+            } else {
+                index += 1;
+            }
+        }
+        changed
+    }
+
+    pub fn has_deferred_connection_refreshes(&self) -> bool {
+        !self.deferred_connection_refreshes.is_empty()
+    }
+
+    fn schedule_connection_refresh(&mut self, server_index: usize) {
+        self.deferred_connection_refreshes
+            .retain(|refresh| refresh.server_index != server_index);
+        let now = Instant::now();
+        self.deferred_connection_refreshes.push(DeferredConnectionRefresh {
+            server_index,
+            metrics_at: now + Duration::from_millis(250),
+            files_at: now + Duration::from_millis(700),
+            metrics_started: false,
+            files_started: false,
+        });
     }
 
     pub fn open_server_form(&mut self) {

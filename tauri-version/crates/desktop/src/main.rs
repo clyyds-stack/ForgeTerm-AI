@@ -1586,6 +1586,12 @@ impl eframe::App for App {
         if self.backend.poll_terminal_events(ctx) {
             ctx.request_repaint();
         }
+        if self.backend.poll_deferred_connection_refreshes() {
+            ctx.request_repaint();
+        }
+        if self.backend.has_deferred_connection_refreshes() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(80));
+        }
         if self.backend.poll_ai_events() {
             ctx.request_repaint();
         }
