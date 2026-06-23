@@ -210,10 +210,6 @@ impl DesktopBackend {
         }
     }
 
-    pub fn active_server_count(&self, terminals: &[TerminalPanel]) -> usize {
-        terminals.iter().filter(|terminal| terminal.connected).count()
-    }
-
     pub fn visible_ai_model(&self) -> &str {
         if self.active_ai_model.trim().is_empty() {
             &self.ai_config.model
@@ -400,34 +396,6 @@ impl DesktopBackend {
             self.show_server_form = false;
         }
         self.status_message = "服务器已删除".to_string();
-    }
-
-    pub fn connect_to(&mut self, terminal: &mut TerminalPanel, index: usize) {
-        let Some(server) = self.servers.get(index).cloned() else {
-            return;
-        };
-        self.selected_server = Some(index);
-        self.status_message = format!("正在连接 {}", server.host);
-        terminal.connect(
-            &server.host,
-            server.port,
-            &server.username,
-            &server.password,
-        );
-        self.refresh_server_metrics(index);
-        self.refresh_files("/");
-    }
-
-    pub fn refresh_current_server(&mut self, terminal: &TerminalPanel) {
-        if !terminal.connected {
-            self.status_message = "未连接".to_string();
-            return;
-        }
-        if let Some(index) = self.selected_server {
-            self.refresh_server_metrics(index);
-        }
-        self.refresh_files_current_path();
-        self.status_message = "状态已更新".to_string();
     }
 
     pub fn poll_server_status(&mut self) {
@@ -911,48 +879,6 @@ impl DesktopBackend {
         true
     }
 
-    pub fn handle_terminal_submission(&mut self, terminal: &TerminalPanel, input: String) {
-        let input = input.trim().to_string();
-        if input.is_empty() {
-            return;
-        }
-
-        if is_natural_language_request(&input) {
-            if self.ai_busy {
-                self.status_message = "状态已更新".to_string();
-                return;
-            }
-            if !self.ai_configured {
-                self.status_message = "状态已更新".to_string();
-                self.open_ai_settings();
-                return;
-            }
-            self.start_ai_suggestion(input, terminal.output_buffer.clone());
-            return;
-        }
-
-        if !terminal.connected {
-            self.status_message = "状态已更新".to_string();
-            return;
-        }
-        terminal.send_command(&input);
-        self.status_message = "状态已更新".to_string();
-    }
-
-    pub fn execute_pending_command(&mut self, terminal: &TerminalPanel) {
-        let command = self.editable_command.trim().to_string();
-        if command.is_empty() {
-            self.status_message = "状态已更新".to_string();
-        } else if !terminal.connected {
-            self.status_message = "状态已更新".to_string();
-        } else {
-            terminal.send_command(&command);
-            self.status_message = "状态已更新".to_string();
-            self.show_command_dialog = false;
-            self.pending_suggestion = None;
-        }
-    }
-
     pub fn cancel_pending_command(&mut self) {
         self.show_command_dialog = false;
         self.pending_suggestion = None;
@@ -1049,7 +975,7 @@ impl DesktopBackend {
         }
     }
 
-    fn refresh_files(&mut self, path: impl Into<String>) {
+    pub fn refresh_files(&mut self, path: impl Into<String>) {
         if self.selected_server.is_none() {
             self.status_message = "请先选择服务器".to_string();
             return;
@@ -1106,7 +1032,7 @@ impl DesktopBackend {
         }
     }
 
-    fn refresh_server_metrics(&mut self, index: usize) {
+    pub fn refresh_server_metrics(&mut self, index: usize) {
         let Some(server) = self.servers.get(index).cloned() else {
             self.status_message = "状态已更新".to_string();
             return;
@@ -1182,7 +1108,7 @@ impl DesktopBackend {
         std::fs::write(path, json).map_err(|error| error.to_string())
     }
 
-    fn start_ai_suggestion(&mut self, input: String, terminal_output: String) {
+    pub fn start_ai_suggestion(&mut self, input: String, terminal_output: String) {
         let store = AiStore::new(app_data_dir());
         let config = self.ai_config.clone();
         let api_key = match store.decrypt_config_api_key(&config) {
@@ -1281,4 +1207,8 @@ fn is_natural_language_request(input: &str) -> bool {
     trimmed
         .chars()
         .any(|character| ('\u{4e00}'..='\u{9fff}').contains(&character))
+}
+
+pub fn is_ai_request(input: &str) -> bool {
+    is_natural_language_request(input)
 }

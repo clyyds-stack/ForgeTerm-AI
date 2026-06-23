@@ -59,7 +59,8 @@ impl FileManagerLight {
 }
 
 pub struct App {
-    terminal_pages: Vec<TerminalPanel>,
+    terminal_pages: Vec<Vec<TerminalPanel>>,
+    selected_terminal_sessions: Vec<usize>,
     backend: DesktopBackend,
     maximized: bool,
     ai_settings_pos: Option<Pos2>,
@@ -75,6 +76,7 @@ impl App {
         apply_tokyo_theme(&cc.egui_ctx);
         let mut app = Self {
             terminal_pages: Vec::new(),
+            selected_terminal_sessions: Vec::new(),
             backend: DesktopBackend::new(),
             maximized: false,
             ai_settings_pos: None,
@@ -94,26 +96,117 @@ impl App {
             TokyoNight::COMMENT
         }
     }
+
+    fn active_server_count(&self) -> usize {
+        self.terminal_pages
+            .iter()
+            .filter(|sessions| sessions.iter().any(|terminal| terminal.connected))
+            .count()
+    }
+
     fn sync_terminal_pages(&mut self) {
         self.backend.sync_server_state();
         while self.terminal_pages.len() < self.backend.servers.len() {
-            self.terminal_pages.push(TerminalPanel::default());
+            self.terminal_pages.push(vec![TerminalPanel::default()]);
         }
         while self.terminal_pages.len() > self.backend.servers.len() {
             self.terminal_pages.pop();
         }
+        while self.selected_terminal_sessions.len() < self.backend.servers.len() {
+            self.selected_terminal_sessions.push(0);
+        }
+        while self.selected_terminal_sessions.len() > self.backend.servers.len() {
+            self.selected_terminal_sessions.pop();
+        }
+        for (index, sessions) in self.terminal_pages.iter_mut().enumerate() {
+            if sessions.is_empty() {
+                sessions.push(TerminalPanel::default());
+            }
+            if let Some(selected) = self.selected_terminal_sessions.get_mut(index) {
+                if *selected >= sessions.len() {
+                    *selected = sessions.len().saturating_sub(1);
+                }
+            }
+        }
+    }
+
+    fn selected_session_index(&self, server_index: usize) -> usize {
+        self.selected_terminal_sessions
+            .get(server_index)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn terminal_for_server(&self, server_index: usize) -> Option<&TerminalPanel> {
+        self.terminal_pages
+            .get(server_index)
+            .and_then(|sessions| sessions.get(self.selected_session_index(server_index)))
+    }
+
+    fn terminal_for_server_mut(&mut self, server_index: usize) -> Option<&mut TerminalPanel> {
+        let selected = self.selected_session_index(server_index);
+        self.terminal_pages
+            .get_mut(server_index)
+            .and_then(|sessions| sessions.get_mut(selected))
     }
 
     fn current_terminal(&self) -> Option<&TerminalPanel> {
         self.backend
             .selected_server
-            .and_then(|index| self.terminal_pages.get(index))
+            .and_then(|index| self.terminal_for_server(index))
     }
 
     fn current_terminal_mut(&mut self) -> Option<&mut TerminalPanel> {
-        self.backend
-            .selected_server
-            .and_then(|index| self.terminal_pages.get_mut(index))
+        let index = self.backend.selected_server?;
+        self.terminal_for_server_mut(index)
+    }
+
+    fn new_terminal_session(&mut self) {
+        let Some(server_index) = self.backend.selected_server else {
+            return;
+        };
+        let Some(sessions) = self.terminal_pages.get_mut(server_index) else {
+            return;
+        };
+        sessions.push(TerminalPanel::default());
+        if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
+            *selected = sessions.len() - 1;
+        }
+        self.backend.status_message = "\u{5df2}\u{65b0}\u{5efa}\u{4f1a}\u{8bdd}".to_string();
+    }
+
+    fn handle_terminal_submission(&mut self, input: String) {
+        let input = input.trim().to_string();
+        if input.is_empty() {
+            return;
+        }
+        if backend::is_ai_request(&input) {
+            if self.backend.ai_busy {
+                self.backend.status_message = "AI 正在处理".to_string();
+                return;
+            }
+            if !self.backend.ai_configured {
+                self.backend.status_message = "请先配置 AI".to_string();
+                self.backend.open_ai_settings();
+                return;
+            }
+            let terminal_output = self
+                .current_terminal()
+                .map(|terminal| terminal.output_buffer.clone())
+                .unwrap_or_default();
+            self.backend.start_ai_suggestion(input, terminal_output);
+            return;
+        }
+        let Some(terminal) = self.current_terminal() else {
+            self.backend.status_message = "未连接".to_string();
+            return;
+        };
+        if !terminal.connected {
+            self.backend.status_message = "未连接".to_string();
+            return;
+        }
+        terminal.send_command(&input);
+        self.backend.status_message = "状态已更新".to_string();
     }
 
     fn render_title_bar(&mut self, ctx: &Context) {
@@ -270,10 +363,7 @@ impl App {
                 let selected_index = self.backend.selected_server;
                 let status_has_metrics = selected_index
                     .and_then(|index| {
-                        let connected = self
-                            .terminal_pages
-                            .get(index)
-                            .is_some_and(|terminal| terminal.connected);
+                        let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
                         connected
                             .then(|| self.backend.server_metrics.get(index))
                             .flatten()
@@ -323,7 +413,7 @@ impl App {
                         RichText::new(format!(
                             "{} 台服务器 | {} 台在线",
                             self.backend.servers.len(),
-                            self.backend.active_server_count(&self.terminal_pages)
+                            self.active_server_count()
                         ))
                         .size(11.0)
                         .color(TokyoNight::COMMENT),
@@ -381,18 +471,13 @@ impl App {
                         for (index, server) in servers {
                             let selected = self.backend.selected_server == Some(index);
                             let row_width = ui.available_width().max(1.0);
-                            let (row_rect, response) =
-                                ui.allocate_exact_size(Vec2::new(row_width, 48.0), Sense::click());
+                            let (row_rect, response) = ui.allocate_exact_size(Vec2::new(row_width, 48.0), Sense::click());
                             ui.painter().rect_filled(
                                 row_rect,
                                 4.0,
-                                if selected {
-                                    Color32::from_rgb(20, 27, 40)
-                                } else if response.hovered() {
-                                    Color32::from_rgb(18, 24, 36)
-                                } else {
-                                    Color32::TRANSPARENT
-                                },
+                                if selected { Color32::from_rgb(20, 27, 40) }
+                                else if response.hovered() { Color32::from_rgb(18, 24, 36) }
+                                else { Color32::TRANSPARENT },
                             );
                             if selected {
                                 let accent_rect = Rect::from_min_size(row_rect.min, Vec2::new(2.0, row_rect.height()));
@@ -400,40 +485,30 @@ impl App {
                             }
                             let content_rect = row_rect.shrink2(Vec2::new(10.0, 5.0));
                             let actions_width = 78.0;
-                            let info_rect = Rect::from_min_max(
-                                content_rect.min,
-                                egui::pos2(content_rect.max.x - actions_width, content_rect.max.y),
-                            );
-                            let actions_rect = Rect::from_min_max(
-                                egui::pos2(content_rect.max.x - actions_width, content_rect.min.y),
-                                content_rect.max,
-                            );
+                            let info_rect = Rect::from_min_max(content_rect.min, egui::pos2(content_rect.max.x - actions_width, content_rect.max.y));
+                            let actions_rect = Rect::from_min_max(egui::pos2(content_rect.max.x - actions_width, content_rect.min.y), content_rect.max);
 
                             ui.allocate_new_ui(UiBuilder::new().max_rect(info_rect), |ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(
-                                        RichText::new(&server.name)
-                                            .size(12.0)
-                                            .color(TokyoNight::FG_STRONG)
-                                            .strong(),
-                                    );
-                                    ui.label(
-                                        RichText::new(format!("{}@{}", server.username, server.host))
-                                            .size(10.5)
-                                            .color(TokyoNight::COMMENT),
-                                    );
+                                    ui.label(RichText::new(&server.name).size(12.0).color(TokyoNight::FG_STRONG).strong());
+                                    ui.label(RichText::new(format!("{}@{}", server.username, server.host)).size(10.5).color(TokyoNight::COMMENT));
                                 });
                             });
                             ui.allocate_new_ui(UiBuilder::new().max_rect(actions_rect), |ui| {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if server_action_button(ui, ">", "连接").clicked() {
-                                        if let Some(terminal) = self.terminal_pages.get_mut(index) {
-                                            self.backend.connect_to(terminal, index);
+                                        self.backend.selected_server = Some(index);
+                                        self.backend.status_message = format!("正在连接 {}", server.host);
+                                        if let Some(terminal) = self.terminal_for_server_mut(index) {
+                                            terminal.connect(&server.host, server.port, &server.username, &server.password);
                                         }
+                                        self.backend.refresh_server_metrics(index);
+                                        self.backend.refresh_files("/");
                                     }
                                     if server_action_button(ui, "x", "删除").clicked() {
                                         if index < self.terminal_pages.len() {
-                                            let mut terminal = self.terminal_pages.remove(index);
+                                            let mut sessions = self.terminal_pages.remove(index);
+                                            let mut terminal = sessions.pop().unwrap_or_default();
                                             self.backend.delete_server(&mut terminal, index);
                                         }
                                     }
@@ -443,7 +518,7 @@ impl App {
                                 });
                             });
                             if response.clicked() {
-                                let connected = self.terminal_pages.get(index).is_some_and(|terminal| terminal.connected);
+                                let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
                                 self.backend.select_server_page(index, connected);
                             }
                             ui.add_space(3.0);
@@ -483,7 +558,7 @@ impl App {
     fn render_sidebar_server_status(&mut self, ui: &mut Ui) {
         let selected_index = self.backend.selected_server;
         let current_connected = selected_index
-            .and_then(|index| self.terminal_pages.get(index))
+            .and_then(|index| self.terminal_for_server(index))
             .is_some_and(|terminal| terminal.connected);
         Frame::NONE
             .fill(Color32::from_rgb(17, 22, 33))
@@ -501,8 +576,13 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if refresh_glyph_button(ui, "刷新").clicked() {
                             if let Some(index) = selected_index {
-                                if let Some(terminal) = self.terminal_pages.get(index) {
-                                    self.backend.refresh_current_server(terminal);
+                                let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
+                                if connected {
+                                    self.backend.refresh_server_metrics(index);
+                                    self.backend.refresh_files_current_path();
+                                    self.backend.status_message = "状态已更新".to_string();
+                                } else {
+                                    self.backend.status_message = "未连接".to_string();
                                 }
                             }
                         }
@@ -593,14 +673,12 @@ impl App {
                         let selected = self.backend.selected_server;
                         let mut submitted = None;
                         if let Some(index) = selected {
-                            if let Some(terminal) = self.terminal_pages.get_mut(index) {
+                            if let Some(terminal) = self.terminal_for_server_mut(index) {
                                 submitted = terminal.render_terminal(ui, ctx);
                             }
                         }
-                        if let (Some(index), Some(input)) = (selected, submitted) {
-                            if let Some(terminal) = self.terminal_pages.get(index) {
-                                self.backend.handle_terminal_submission(terminal, input);
-                            }
+                        if let Some(input) = submitted {
+                            self.handle_terminal_submission(input);
                         }
                     });
             });
@@ -645,20 +723,52 @@ impl App {
             .stroke(Stroke::new(1.0, Color32::from_rgb(38, 45, 57)))
             .inner_margin(Margin::symmetric(8, 3))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let connected = self.current_terminal().is_some_and(|terminal| terminal.connected);
-                    let session_label = self
-                        .current_terminal()
-                        .filter(|terminal| terminal.connected)
-                        .map(|terminal| format!("{}@{}", terminal.username, terminal.host))
-                        .unwrap_or_else(|| "未连接".to_string());
-                    tab_chip(ui, &session_label, connected);
-                    ui.add_space(10.0);
-                    ui.add_space((ui.available_width() - 72.0).max(0.0));
-                });
+                ScrollArea::horizontal()
+                    .id_salt("terminal_session_tabs")
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let Some(server_index) = self.backend.selected_server else {
+                                ui.add_space(2.0);
+                                return;
+                            };
+                            let selected_index = self.selected_session_index(server_index);
+                            let sessions = self
+                                .terminal_pages
+                                .get(server_index)
+                                .map(|items| {
+                                    items
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(index, terminal)| {
+                                            let label = if terminal.connected {
+                                                format!("{}@{}", terminal.username, terminal.host)
+                                            } else if items.len() > 1 {
+                                                format!("\u{672a}\u{8fde}\u{63a5} {}", index + 1)
+                                            } else {
+                                                "\u{672a}\u{8fde}\u{63a5}".to_string()
+                                            };
+                                            (index, terminal.connected, label)
+                                        })
+                                        .collect::<Vec<_>>()
+                                })
+                                .unwrap_or_default();
+
+                            for (index, connected, label) in sessions {
+                                if tab_chip(ui, &label, index == selected_index, connected).clicked() {
+                                    if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
+                                        *selected = index;
+                                    }
+                                }
+                                ui.add_space(4.0);
+                            }
+                            if session_add_button(ui).clicked() {
+                                self.new_terminal_session();
+                            }
+                        });
+                    });
             });
     }
-
     fn render_file_dock_v3(&mut self, ui: &mut Ui) {
         Frame::NONE
             .fill(FileManagerLight::BG)
@@ -1024,9 +1134,15 @@ impl App {
                 dark_text_input(ui, &mut self.backend.ai_key_input, 424.0, true);
                 ui.add_space(12.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, "保存").clicked() { self.backend.save_ai_config(); }
-                    if secondary_button(ui, "清空").clicked() { self.backend.clear_ai_key(); }
-                    if secondary_button(ui, "取消").clicked() { self.backend.show_ai_settings = false; }
+                    if primary_button(ui, "保存").clicked() {
+                        self.backend.save_ai_config();
+                    }
+                    if secondary_button(ui, "清空").clicked() {
+                        self.backend.clear_ai_key();
+                    }
+                    if secondary_button(ui, "取消").clicked() {
+                        self.backend.show_ai_settings = false;
+                    }
                 });
             });
     }
@@ -1049,7 +1165,9 @@ impl App {
                     .show(ui, |ui| {
                         ui.set_min_width(318.0);
                         let mut models = self.backend.available_models.clone();
-                        if models.is_empty() { models.push(self.backend.ai_config.model.clone()); }
+                        if models.is_empty() {
+                            models.push(self.backend.ai_config.model.clone());
+                        }
                         for model in models {
                             if dark_dropdown_item(ui, &model, self.backend.ai_config.model == model, 310.0).clicked() {
                                 self.backend.set_model_from_list(model);
@@ -1062,11 +1180,16 @@ impl App {
     }
 
     fn render_server_sheet(&mut self, ctx: &Context) {
-        if !self.backend.show_server_form { return; }
+        if !self.backend.show_server_form {
+            return;
+        }
         let pos = popup_pos(ctx, &mut self.server_sheet_pos, Vec2::new(340.0, 300.0));
-
         egui::Window::new("server_side_sheet")
-            .collapsible(false).resizable(false).title_bar(false).fixed_pos(pos).fixed_size(Vec2::new(340.0, 300.0))
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(Vec2::new(340.0, 300.0))
             .frame(Frame::NONE.fill(Color32::from_rgb(17, 22, 30)).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(14)))
             .show(ctx, |ui| {
                 ui.set_width(304.0);
@@ -1074,7 +1197,9 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(if self.backend.editing_server.is_some() { "编辑服务器" } else { "添加服务器" }).size(15.0).color(TokyoNight::FG_STRONG).strong());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if window_button(ui, "x", "关闭").clicked() { self.backend.cancel_server_form(); }
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.cancel_server_form();
+                        }
                     });
                 });
                 soft_separator(ui);
@@ -1090,18 +1215,27 @@ impl App {
                 dark_text_input(ui, &mut self.backend.server_draft.password, 304.0, true);
                 ui.add_space(10.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, if self.backend.editing_server.is_some() { "保存" } else { "添加" }).clicked() { self.backend.save_server_from_draft(); }
-                    if secondary_button(ui, "取消").clicked() { self.backend.cancel_server_form(); }
+                    if primary_button(ui, if self.backend.editing_server.is_some() { "保存" } else { "添加" }).clicked() {
+                        self.backend.save_server_from_draft();
+                    }
+                    if secondary_button(ui, "取消").clicked() {
+                        self.backend.cancel_server_form();
+                    }
                 });
             });
     }
 
     fn render_tunnel_dialog(&mut self, ctx: &Context) {
-        if !self.backend.show_tunnel_dialog { return; }
+        if !self.backend.show_tunnel_dialog {
+            return;
+        }
         let pos = popup_pos(ctx, &mut self.tunnel_pos, Vec2::new(340.0, 210.0));
-
         egui::Window::new("tunnel_dialog")
-            .collapsible(false).resizable(false).title_bar(false).fixed_pos(pos).fixed_size(Vec2::new(340.0, 210.0))
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(Vec2::new(340.0, 210.0))
             .frame(Frame::NONE.fill(Color32::from_rgb(17, 22, 30)).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(14)))
             .show(ctx, |ui| {
                 ui.set_width(304.0);
@@ -1109,7 +1243,9 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("端口隧道").size(15.0).color(TokyoNight::FG_STRONG).strong());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if window_button(ui, "x", "关闭").clicked() { self.backend.show_tunnel_dialog = false; }
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.show_tunnel_dialog = false;
+                        }
                     });
                 });
                 soft_separator(ui);
@@ -1132,12 +1268,10 @@ impl App {
         if !self.backend.show_command_dialog {
             return;
         }
-
         let Some(suggestion) = self.backend.pending_suggestion.clone() else {
             self.backend.show_command_dialog = false;
             return;
         };
-
         let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(620.0, 430.0));
         egui::Window::new("command_dialog")
             .collapsible(false)
@@ -1145,53 +1279,33 @@ impl App {
             .title_bar(false)
             .fixed_pos(pos)
             .fixed_size(Vec2::new(620.0, 430.0))
-            .frame(
-                Frame::NONE
-                    .fill(TokyoNight::ELEVATED)
-                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
-                    .corner_radius(4.0)
-                    .inner_margin(Margin::same(20)),
-            )
+            .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(20)))
             .show(ctx, |ui| {
                 drag_popup_title_bar(ui, &mut self.command_dialog_pos, 580.0);
-                ui.label(
-                    RichText::new("命令确认")
-                        .size(11.0)
-                        .monospace()
-                        .color(TokyoNight::BLUE)
-                        .strong(),
-                );
-                ui.label(
-                    RichText::new("执行前确认命令")
-                        .size(20.0)
-                        .monospace()
-                        .color(TokyoNight::FG_STRONG)
-                        .strong(),
-                );
+                ui.label(RichText::new("命令确认").size(11.0).monospace().color(TokyoNight::BLUE).strong());
+                ui.label(RichText::new("执行前确认命令").size(20.0).monospace().color(TokyoNight::FG_STRONG).strong());
                 ui.add_space(10.0);
                 info_block(ui, "说明", &suggestion.explanation, TokyoNight::LINE, TokyoNight::SURFACE1);
                 ui.add_space(8.0);
-                let risk_color = if suggestion.risk_level == "high" {
-                    TokyoNight::RED
-                } else {
-                    TokyoNight::YELLOW
-                };
-                info_block(
-                    ui,
-                    "风险",
-                    &format!("{} | {} | {}", suggestion.risk_level, suggestion.risk_note, suggestion.interactive_note),
-                    risk_color,
-                    Color32::from_rgba_unmultiplied(210, 153, 34, 24),
-                );
+                let risk_color = if suggestion.risk_level == "high" { TokyoNight::RED } else { TokyoNight::YELLOW };
+                info_block(ui, "风险", &format!("{} | {} | {}", suggestion.risk_level, suggestion.risk_note, suggestion.interactive_note), risk_color, Color32::from_rgba_unmultiplied(210, 153, 34, 24));
                 ui.add_space(12.0);
                 ui.label(RichText::new("命令").size(12.0).color(TokyoNight::COMMENT));
                 dark_text_input(ui, &mut self.backend.editable_command, 580.0, false);
                 ui.add_space(14.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if primary_button(ui, "执行").clicked() {
-                        if let Some(index) = self.backend.selected_server {
-                            if let Some(terminal) = self.terminal_pages.get(index) {
-                                self.backend.execute_pending_command(terminal);
+                        let command = self.backend.editable_command.trim().to_string();
+                        if command.is_empty() {
+                            self.backend.status_message = "命令为空".to_string();
+                        } else if let Some(terminal) = self.current_terminal() {
+                            if terminal.connected {
+                                terminal.send_command(&command);
+                                self.backend.status_message = "状态已更新".to_string();
+                                self.backend.show_command_dialog = false;
+                                self.backend.pending_suggestion = None;
+                            } else {
+                                self.backend.status_message = "未连接".to_string();
                             }
                         }
                     }
@@ -1206,8 +1320,10 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.sync_terminal_pages();
-        for terminal in &mut self.terminal_pages {
-            terminal.poll_events(ctx);
+        for sessions in &mut self.terminal_pages {
+            for terminal in sessions {
+                terminal.poll_events(ctx);
+            }
         }
         if self.backend.poll_ai_events() {
             ctx.request_repaint();
@@ -1283,49 +1399,70 @@ fn install_fonts(ctx: &Context) {
     ctx.set_fonts(fonts);
 }
 
-fn tab_chip(ui: &mut Ui, text: &str, active: bool) {
-    Frame::NONE
-        .fill(if active {
-            Color32::from_rgb(24, 30, 42)
-        } else {
-            Color32::from_rgb(23, 28, 38)
-        })
-        .stroke(Stroke::new(
-            1.0,
-            if active {
-                Color32::from_rgba_unmultiplied(88, 166, 255, 105)
-            } else {
-                Color32::from_rgba_unmultiplied(88, 96, 112, 55)
-            },
-        ))
-        .corner_radius(3.0)
-        .inner_margin(Margin::symmetric(9, 3))
-        .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                let dot_color = if active {
-                    TokyoNight::GREEN
-                } else {
-                    TokyoNight::MUTED
-                };
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 8.0), Sense::hover());
-                ui.painter().rect_stroke(
-                    rect.shrink(1.5),
-                    1.0,
-                    Stroke::new(1.1, dot_color),
-                    egui::StrokeKind::Outside,
-                );
-                ui.label(
-                    RichText::new(text)
-                        .size(12.0)
-                        .color(if active {
-                            TokyoNight::FG_STRONG
-                        } else {
-                            TokyoNight::COMMENT
-                        })
-                        .strong(),
-                );
-            });
-        });
+fn tab_chip(ui: &mut Ui, text: &str, selected: bool, connected: bool) -> egui::Response {
+    let height = 24.0;
+    let width = (text.chars().count() as f32 * 7.0 + 32.0).clamp(72.0, 190.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    let fill = if selected {
+        Color32::from_rgb(24, 30, 42)
+    } else if response.hovered() {
+        Color32::from_rgb(25, 31, 40)
+    } else {
+        Color32::from_rgb(20, 25, 33)
+    };
+    let stroke_color = if selected {
+        Color32::from_rgba_unmultiplied(88, 166, 255, 92)
+    } else if response.hovered() {
+        Color32::from_rgba_unmultiplied(88, 96, 112, 78)
+    } else {
+        Color32::from_rgba_unmultiplied(88, 96, 112, 42)
+    };
+    ui.painter().rect_filled(rect, 3.0, fill);
+    ui.painter().rect_stroke(
+        rect,
+        3.0,
+        Stroke::new(1.0, stroke_color),
+        egui::StrokeKind::Outside,
+    );
+
+    let dot_center = egui::pos2(rect.left() + 12.0, rect.center().y);
+    let dot_color = if connected { TokyoNight::GREEN } else { TokyoNight::MUTED };
+    ui.painter().circle_stroke(dot_center, 3.0, Stroke::new(1.1, dot_color));
+
+    ui.painter().text(
+        egui::pos2(rect.left() + 22.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        FontId::proportional(12.0),
+        if selected { TokyoNight::FG_STRONG } else { TokyoNight::COMMENT },
+    );
+    response
+}
+
+fn session_add_button(ui: &mut Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::click());
+    let color = if response.hovered() {
+        TokyoNight::FG_STRONG
+    } else {
+        TokyoNight::COMMENT
+    };
+    let stroke = Stroke::new(1.2, color);
+    let center = rect.center();
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 4.5, center.y),
+            egui::pos2(center.x + 4.5, center.y),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x, center.y - 4.5),
+            egui::pos2(center.x, center.y + 4.5),
+        ],
+        stroke,
+    );
+    response.on_hover_text("新建会话")
 }
 
 fn icon_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
