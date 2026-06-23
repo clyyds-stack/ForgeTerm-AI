@@ -538,3 +538,7 @@ AI 命令确认浮窗内部必须从顶部开始顺序排布风险行、解释�
 ## 2026-06-24 文件编辑器语法高亮
 
 远程文件编辑器必须继续使用 Rust 原生 egui `TextEdit`，不要换成 Web/HTML 编辑器。语法高亮通过 `TextEdit::layouter` 和 egui `LayoutJob` 实现，按文件扩展名和内容做轻量规则高亮，保持可编辑、滚动条、Ctrl+S/Ctrl+A/Ctrl+Z/Ctrl+Y/Esc 等原有交互。高亮只负责展示，打开、保存、二进制检测仍在后端/SFTP 逻辑中。
+
+## 2026-06-24 终端回车提交规则
+
+终端输入框使用真实 `egui::TextEdit` 后，普通回车提交命令不能只依赖 `consume_key(Modifiers::NONE, Key::Enter)`，因为事件可能先被 TextEdit 消费导致回车无反应。必须从本帧 `egui::Event::Key` 事件中识别未修饰的 Enter，并且只在终端输入框有焦点时提交；Ctrl 组合键继续走原有快捷键逻辑。提交后仍只发送单个 `\r` 给远程 PTY。

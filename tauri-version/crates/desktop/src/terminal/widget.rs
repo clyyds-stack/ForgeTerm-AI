@@ -248,6 +248,7 @@ impl TerminalPanel {
             Vec2::new(input_width, cell_height + 3.0),
         );
         let input_id = ui.id().with("terminal_text_input");
+        let enter_pressed = terminal_enter_pressed(ui);
         let mut input_response = None;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(input_rect), |ui| {
             let edit = TextEdit::singleline(&mut self.input_buffer)
@@ -264,6 +265,15 @@ impl TerminalPanel {
             input_response.request_focus();
         }
         if input_response.has_focus() || response.has_focus() {
+            if enter_pressed && input_response.has_focus() {
+                self.submit_line();
+                ctx.request_repaint_after(Duration::from_millis(250));
+                return TerminalRenderResult {
+                    submitted_line: self.submitted_line.take(),
+                    selected_text: self.selected_text(),
+                    response,
+                };
+            }
             if self.copy_terminal_selection(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(250));
                 return TerminalRenderResult {
@@ -308,10 +318,6 @@ impl TerminalPanel {
     }
 
     fn handle_terminal_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-            self.submit_line();
-            return;
-        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::L)) {
             self.clear_visible_screen();
             return;
@@ -492,6 +498,24 @@ fn background_color(color: vt100::Color) -> Option<Color32> {
     }
 }
 
+fn terminal_enter_pressed(ui: &Ui) -> bool {
+    ui.input(|input| {
+        input.events.iter().any(is_plain_enter_event)
+    })
+}
+
+fn is_plain_enter_event(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: Key::Enter,
+            pressed: true,
+            modifiers,
+            ..
+        } if modifiers.is_none()
+    )
+}
+
 fn terminal_grid_point(
     pos: Pos2,
     origin: Pos2,
@@ -579,5 +603,26 @@ mod tests {
         pop_last_input_word(&mut input);
 
         assert_eq!(input, "docker logs ");
+    }
+
+    #[test]
+    fn terminal_enter_event_detection_requires_plain_enter() {
+        let plain = egui::Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let ctrl = egui::Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        };
+
+        assert!(is_plain_enter_event(&plain));
+        assert!(!is_plain_enter_event(&ctrl));
     }
 }
