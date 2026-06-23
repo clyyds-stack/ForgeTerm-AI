@@ -748,20 +748,22 @@ impl App {
                                 let explain_text = result.selected_text.clone();
                                 let explain_pos = result.selection_tip_pos;
                                 result.response.context_menu(|ui| {
-                                    if ui.button("解释").clicked() {
-                                        if let Some(text) = explain_text.clone() {
-                                            self.ai_explanation_anchor = explain_pos;
-                                            self.ai_explanation_dismissed = false;
-                                            self.backend.ai_explanation = None;
-                                            self.backend.show_ai_explanation_dialog = false;
-                                            self.backend.start_ai_explanation(text);
-                                            ctx.request_repaint();
-                                        } else {
-                                            self.backend.status_message =
-                                                "请先选择要解释的终端文本".to_string();
+                                    terminal_context_menu(ui, |ui| {
+                                        if ai_explain_context_menu_row(ui).clicked() {
+                                            if let Some(text) = explain_text.clone() {
+                                                self.ai_explanation_anchor = explain_pos;
+                                                self.ai_explanation_dismissed = false;
+                                                self.backend.ai_explanation = None;
+                                                self.backend.show_ai_explanation_dialog = false;
+                                                self.backend.start_ai_explanation(text);
+                                                ctx.request_repaint();
+                                            } else {
+                                                self.backend.status_message =
+                                                    "请先选择要解释的终端文本".to_string();
+                                            }
+                                            ui.close_menu();
                                         }
-                                        ui.close_menu();
-                                    }
+                                    });
                                 });
                             }
                         }
@@ -3106,6 +3108,47 @@ fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
     response
 }
 
+fn terminal_context_menu(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    Frame::NONE
+        .fill(Color32::from_rgb(17, 22, 30))
+        .stroke(Stroke::new(1.0, Color32::from_rgb(38, 45, 57)))
+        .corner_radius(4.0)
+        .inner_margin(Margin::symmetric(4, 4))
+        .show(ui, |ui| {
+            ui.set_min_width(108.0);
+            add_contents(ui);
+        });
+}
+
+fn ai_explain_context_menu_row(ui: &mut Ui) -> egui::Response {
+    let width = ui.available_width().max(104.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+    let fill = if response.hovered() {
+        Color32::from_rgb(24, 30, 40)
+    } else {
+        Color32::TRANSPARENT
+    };
+    let color = if response.hovered() {
+        TokyoNight::FG_STRONG
+    } else {
+        TokyoNight::FG
+    };
+    ui.painter().rect_filled(rect, 3.0, fill);
+    paint_robot_tool(
+        ui,
+        egui::pos2(rect.min.x + 16.0, rect.center().y),
+        if response.hovered() { TokyoNight::BLUE } else { TokyoNight::COMMENT },
+    );
+    ui.painter().text(
+        egui::pos2(rect.min.x + 34.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        "解释",
+        FontId::new(12.0, FontFamily::Proportional),
+        color,
+    );
+    response
+}
+
 fn ai_terminal_panel_rect(bounds: Rect, width: f32, height: f32) -> Rect {
     Rect::from_min_size(
         egui::pos2(bounds.min.x + 14.0, bounds.max.y - height - 7.0),
@@ -3265,6 +3308,33 @@ fn paint_check_tool(ui: &mut Ui, center: Pos2, color: Color32) {
             egui::pos2(center.x + 7.0, center.y - 6.0),
         ],
         stroke,
+    );
+}
+
+fn paint_robot_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.25, color);
+    let head = Rect::from_center_size(center, Vec2::new(14.0, 11.0));
+    ui.painter()
+        .rect_stroke(head, 3.0, stroke, egui::StrokeKind::Outside);
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x, head.min.y - 3.0),
+            egui::pos2(center.x, head.min.y),
+        ],
+        stroke,
+    );
+    ui.painter()
+        .circle_filled(egui::pos2(center.x, head.min.y - 4.0), 1.4, color);
+    ui.painter()
+        .circle_filled(egui::pos2(center.x - 3.5, center.y - 1.0), 1.25, color);
+    ui.painter()
+        .circle_filled(egui::pos2(center.x + 3.5, center.y - 1.0), 1.25, color);
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 3.5, center.y + 3.0),
+            egui::pos2(center.x + 3.5, center.y + 3.0),
+        ],
+        Stroke::new(1.1, color),
     );
 }
 
