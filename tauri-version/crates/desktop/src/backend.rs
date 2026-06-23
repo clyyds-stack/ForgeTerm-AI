@@ -3,6 +3,7 @@ use ai_engine::engine::AiEngine;
 use ai_engine::fetch_model_ids;
 use ai_engine::models::{CommandSuggestionData, TerminalAgentContext};
 use ai_engine::store::AiStore;
+use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -313,6 +314,78 @@ impl DesktopBackend {
             self.clear_file_manager();
             self.status_message = "未连接".to_string();
         }
+    }
+
+    pub fn connect_server_session(&mut self, index: usize) {
+        let Some(server) = self.servers.get(index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        self.selected_server = Some(index);
+        let Some(workspace) = self.workspaces.get_mut(index) else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        if let Some(terminal) = workspace.selected_terminal_mut() {
+            terminal.connect(&server.host, server.port, &server.username, &server.password);
+            self.status_message = format!("正在连接 {}", server.host);
+        }
+    }
+
+    pub fn create_and_connect_session(&mut self) {
+        let Some(server_index) = self.selected_server else {
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            return;
+        };
+        let Some(workspace) = self.workspaces.get_mut(server_index) else {
+            return;
+        };
+        if !workspace.can_create_session() {
+            self.status_message = "请先连接当前会话".to_string();
+            return;
+        }
+        workspace.create_session();
+        if let Some(terminal) = workspace.selected_terminal_mut() {
+            terminal.connect(&server.host, server.port, &server.username, &server.password);
+        }
+        self.status_message = format!("正在连接 {}", server.host);
+    }
+
+    pub fn close_terminal_session(&mut self, server_index: usize, session_index: usize) {
+        if let Some(workspace) = self.workspaces.get_mut(server_index) {
+            workspace.close_session(session_index);
+            self.status_message = "已删除会话".to_string();
+        }
+    }
+
+    pub fn select_terminal_session(&mut self, server_index: usize, session_index: usize) {
+        if let Some(workspace) = self.workspaces.get_mut(server_index) {
+            workspace.select_session(session_index);
+        }
+    }
+
+    pub fn poll_terminal_events(&mut self, ctx: &egui::Context) -> bool {
+        let mut connected_servers = Vec::new();
+        for (server_index, workspace) in self.workspaces.iter_mut().enumerate() {
+            for terminal in &mut workspace.sessions {
+                if terminal.poll_events(ctx) {
+                    connected_servers.push(server_index);
+                }
+            }
+        }
+        connected_servers.sort_unstable();
+        connected_servers.dedup();
+        let mut changed = false;
+        for server_index in connected_servers {
+            if self.selected_server == Some(server_index) {
+                self.refresh_server_metrics(server_index);
+                self.refresh_files("/");
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn open_server_form(&mut self) {

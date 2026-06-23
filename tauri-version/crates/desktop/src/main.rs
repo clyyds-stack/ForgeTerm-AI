@@ -140,32 +140,13 @@ impl App {
         self.backend.current_file_state_mut()
     }
 
+
     fn new_terminal_session(&mut self) {
-        let Some(server_index) = self.backend.selected_server else {
-            return;
-        };
-        let Some(workspace) = self.backend.workspaces.get_mut(server_index) else {
-            return;
-        };
-        if !workspace.can_create_session() {
-            self.backend.status_message = "\u{8bf7}\u{5148}\u{8fde}\u{63a5}\u{5f53}\u{524d}\u{4f1a}\u{8bdd}".to_string();
-            return;
-        }
-        let Some(server) = self.backend.servers.get(server_index).cloned() else {
-            return;
-        };
-        workspace.create_session();
-        if let Some(terminal) = workspace.selected_terminal_mut() {
-            terminal.connect(&server.host, server.port, &server.username, &server.password);
-        }
-        self.backend.status_message = format!("正在连接 {}", server.host);
+        self.backend.create_and_connect_session();
     }
 
     fn close_terminal_session(&mut self, server_index: usize, session_index: usize) {
-        if let Some(workspace) = self.backend.workspaces.get_mut(server_index) {
-            workspace.close_session(session_index);
-        }
-        self.backend.status_message = "\u{5df2}\u{5220}\u{9664}\u{4f1a}\u{8bdd}".to_string();
+        self.backend.close_terminal_session(server_index, session_index);
     }
 
     fn handle_terminal_submission(&mut self, input: String) {
@@ -507,12 +488,8 @@ impl App {
                             });
                             ui.allocate_new_ui(UiBuilder::new().max_rect(actions_rect), |ui| {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if server_action_button(ui, ">", "连接").clicked() {
-                                        self.backend.selected_server = Some(index);
-                                        self.backend.status_message = format!("正在连接 {}", server.host);
-                                        if let Some(terminal) = self.terminal_for_server_mut(index) {
-                                            terminal.connect(&server.host, server.port, &server.username, &server.password);
-                                        }
+                                    if server_action_button(ui, ">", "??").clicked() {
+                                        self.backend.connect_server_session(index);
                                     }
                                     if server_action_button(ui, "x", "删除").clicked() {
                                         self.backend.delete_server(index);
@@ -780,9 +757,7 @@ impl App {
                                     break;
                                 }
                                 if response.tab_response.clicked() {
-                                    if let Some(workspace) = self.backend.workspaces.get_mut(server_index) {
-                                        workspace.select_session(index);
-                                    }
+                                    self.backend.select_terminal_session(server_index, index);
                                 }
                                 ui.add_space(4.0);
                             }
@@ -1431,21 +1406,8 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.sync_workspaces();
-        let mut connected_servers = Vec::new();
-        for (server_index, workspace) in self.backend.workspaces.iter_mut().enumerate() {
-            for terminal in &mut workspace.sessions {
-                if terminal.poll_events(ctx) {
-                    connected_servers.push(server_index);
-                }
-            }
-        }
-        connected_servers.sort_unstable();
-        connected_servers.dedup();
-        for server_index in connected_servers {
-            if self.backend.selected_server == Some(server_index) {
-                self.backend.refresh_server_metrics(server_index);
-                self.backend.refresh_files("/");
-            }
+        if self.backend.poll_terminal_events(ctx) {
+            ctx.request_repaint();
         }
         if self.backend.poll_ai_events() {
             ctx.request_repaint();

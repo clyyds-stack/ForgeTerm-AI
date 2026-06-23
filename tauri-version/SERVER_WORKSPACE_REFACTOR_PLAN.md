@@ -134,6 +134,8 @@ Verification:
 - Introduce read-only snapshot structs for sidebar/workspace rendering.
 - UI should read snapshots and call backend methods instead of mutating nested state directly.
 
+Status: in progress on 2026-06-24. Session lifecycle actions now go through `DesktopBackend` methods (`connect_server_session`, `create_and_connect_session`, `close_terminal_session`, `select_terminal_session`, `poll_terminal_events`) instead of direct UI mutation of workspace sessions.
+
 Verification:
 
 - Compile-time reduction in direct `self.backend.file_manager.*` and `terminal_pages` access from `main.rs`.
