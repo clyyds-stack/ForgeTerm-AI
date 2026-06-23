@@ -922,6 +922,8 @@ impl App {
                             if let Some(state) = self.file_state_mut() {
                                 state.creating_dir = true;
                                 state.new_dir_name.clear();
+                                state.renaming_entry = None;
+                                state.rename_name.clear();
                             }
                         }
                     });
@@ -990,37 +992,80 @@ impl App {
                                     .map(|state| state.entries.clone())
                                     .unwrap_or_default();
                                 let new_row_index = entries.len();
+
                                 for (row_index, entry) in entries.into_iter().enumerate() {
                                     let menu_entry = entry.clone();
+                                    let renaming = self
+                                        .file_state()
+                                        .and_then(|state| state.renaming_entry.as_ref())
+                                        .is_some_and(|renaming| renaming.path == entry.path);
                                     let selected = self
                                         .file_state()
                                         .and_then(|state| state.selected_entry.as_ref())
                                         .is_some_and(|selected| selected.path == entry.path);
-                                    let response = file_table_name_cell_v3(
-                                        ui,
-                                        &entry.name,
-                                        name_w,
-                                        row_index,
-                                        entry.is_dir,
-                                        selected,
-                                    );
+                                    let response = if renaming {
+                                        if let Some(state) = self.file_state_mut() {
+                                            file_rename_row_cell_v3(
+                                                ui,
+                                                &mut state.rename_name,
+                                                name_w,
+                                                row_index,
+                                                entry.is_dir,
+                                            )
+                                        } else {
+                                            return;
+                                        }
+                                    } else {
+                                        file_table_name_cell_v3(
+                                            ui,
+                                            &entry.name,
+                                            name_w,
+                                            row_index,
+                                            entry.is_dir,
+                                            selected,
+                                        )
+                                    };
                                     file_table_cell_light(ui, &entry.size, size_w, row_index, false, selected);
                                     file_table_cell_light(ui, &entry.kind, type_w, row_index, false, selected);
                                     file_table_cell_light(ui, &entry.owner_group, owner_w, row_index, false, selected);
                                     file_table_cell_light(ui, &entry.permissions, perm_w, row_index, false, selected);
-                                    file_table_cell_light(ui, &entry.modified, modified_w, row_index, false, selected);
+                                    let rename_confirm = if renaming {
+                                        file_new_dir_actions_cell_v3(ui, modified_w).clicked()
+                                    } else {
+                                        file_table_cell_light(ui, &entry.modified, modified_w, row_index, false, selected);
+                                        false
+                                    };
                                     ui.end_row();
 
-                                    if entry.is_dir && response.double_clicked() {
+                                    if renaming {
+                                        if rename_confirm
+                                            || (response.lost_focus()
+                                                && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+                                        {
+                                            self.backend.submit_remote_rename();
+                                        }
+                                        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                                            if let Some(state) = self.file_state_mut() {
+                                                state.renaming_entry = None;
+                                                state.rename_name.clear();
+                                            }
+                                        }
+                                    } else if entry.is_dir && response.double_clicked() {
                                         self.backend.open_remote_directory(entry.path.clone());
                                     } else if response.clicked() {
                                         self.backend.select_remote_entry(entry.clone());
                                     }
                                     response.context_menu(|ui| {
-                                        if ui.button("删除").clicked() {
-                                            self.backend.delete_remote_entry(menu_entry.clone());
-                                            ui.close_menu();
-                                        }
+                                        file_context_menu(ui, |ui| {
+                                            if file_context_menu_row(ui, "???").clicked() {
+                                                self.backend.begin_rename_remote_entry(menu_entry.clone());
+                                                ui.close_menu();
+                                            }
+                                            if file_context_menu_row(ui, "??").clicked() {
+                                                self.backend.delete_remote_entry(menu_entry.clone());
+                                                ui.close_menu();
+                                            }
+                                        });
                                     });
                                 }
                                 let mut create_dir_requested = false;
@@ -2256,6 +2301,49 @@ fn file_new_dir_row_cell_v3(ui: &mut Ui, value: &mut String, width: f32) -> egui
     .inner
 }
 
+fn file_rename_row_cell_v3(
+    ui: &mut Ui,
+    value: &mut String,
+    width: f32,
+    row_index: usize,
+    is_dir: bool,
+) -> egui::Response {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::hover());
+    let fill = if row_index % 2 == 0 {
+        FileManagerLight::ROW_SELECTED
+    } else {
+        Color32::from_rgb(18, 27, 40)
+    };
+    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
+    );
+    if is_dir {
+        paint_folder_icon(ui, egui::pos2(rect.min.x + 8.0, rect.center().y - 6.0));
+    } else {
+        paint_file_icon(ui, egui::pos2(rect.min.x + 8.0, rect.center().y - 6.0));
+    }
+    let input_rect = Rect::from_min_max(
+        egui::pos2(rect.min.x + 36.0, rect.min.y + 3.0),
+        egui::pos2(rect.max.x - 8.0, rect.max.y - 3.0),
+    );
+    ui.allocate_new_ui(UiBuilder::new().max_rect(input_rect), |ui| {
+        ui.add_sized(
+            [input_rect.width(), input_rect.height()],
+            TextEdit::singleline(value)
+                .desired_width(input_rect.width())
+                .font(egui::TextStyle::Small)
+                .text_color(FileManagerLight::TEXT)
+                .background_color(Color32::from_rgb(11, 15, 21)),
+        )
+    })
+    .inner
+}
+
 fn file_new_dir_actions_cell_v3(ui: &mut Ui, width: f32) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::click());
     ui.painter()
@@ -2271,6 +2359,37 @@ fn file_new_dir_actions_cell_v3(ui: &mut Ui, width: f32) -> egui::Response {
         ui,
         egui::pos2(rect.min.x + 18.0, rect.center().y),
         FileManagerLight::ICON,
+    );
+    response
+}
+
+fn file_context_menu(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    Frame::NONE
+        .fill(Color32::from_rgb(17, 22, 30))
+        .stroke(Stroke::new(1.0, FileManagerLight::BORDER))
+        .corner_radius(4.0)
+        .inner_margin(Margin::symmetric(4, 4))
+        .show(ui, |ui| {
+            ui.set_min_width(82.0);
+            add_contents(ui);
+        });
+}
+
+fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
+    let width = ui.available_width().max(78.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
+    let fill = if response.hovered() {
+        FileManagerLight::ROW_HOVER
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(rect, 3.0, fill);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        FontId::new(12.0, FontFamily::Proportional),
+        FileManagerLight::TEXT,
     );
     response
 }

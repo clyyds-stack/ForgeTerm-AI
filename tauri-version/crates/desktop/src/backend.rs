@@ -82,6 +82,8 @@ pub struct FileManagerState {
     pub loading: bool,
     pub creating_dir: bool,
     pub new_dir_name: String,
+    pub renaming_entry: Option<RemoteFileEntry>,
+    pub rename_name: String,
 }
 
 impl Default for FileManagerState {
@@ -94,6 +96,8 @@ impl Default for FileManagerState {
             loading: false,
             creating_dir: false,
             new_dir_name: String::new(),
+            renaming_entry: None,
+            rename_name: String::new(),
         }
     }
 }
@@ -136,6 +140,8 @@ fn apply_listing_to_files(files: &mut FileWorkspace, listing: RemoteDirectoryLis
     files.state.loading = false;
     files.state.creating_dir = false;
     files.state.new_dir_name.clear();
+    files.state.renaming_entry = None;
+    files.state.rename_name.clear();
     files.pending_list = None;
 }
 
@@ -878,7 +884,28 @@ impl DesktopBackend {
             .ok();
     }
 
-    #[allow(dead_code)]
+    pub fn begin_rename_remote_entry(&mut self, entry: RemoteFileEntry) {
+        if let Some(state) = self.current_file_state_mut() {
+            state.creating_dir = false;
+            state.new_dir_name.clear();
+            state.selected_entry = Some(entry.clone());
+            state.rename_name = entry.name.clone();
+            state.renaming_entry = Some(entry);
+        }
+    }
+
+    pub fn submit_remote_rename(&mut self) {
+        let Some((entry, new_name)) = self.current_file_state().and_then(|state| {
+            state
+                .renaming_entry
+                .clone()
+                .map(|entry| (entry, state.rename_name.trim().to_string()))
+        }) else {
+            return;
+        };
+        self.rename_remote_entry(entry, new_name);
+    }
+
     pub fn rename_remote_entry(&mut self, entry: RemoteFileEntry, new_name: String) {
         let new_name = new_name.trim().to_string();
         if new_name.is_empty() {
