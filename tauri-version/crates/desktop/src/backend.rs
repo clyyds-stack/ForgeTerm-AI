@@ -453,6 +453,7 @@ pub struct DesktopBackend {
     pub show_ai_explanation_dialog: bool,
     pub ai_explanation: Option<OutputAnalysisData>,
     pub error_dialog: Option<String>,
+    pub confirm_dialog: Option<ConfirmDialog>,
     pub status_message: String,
     ai_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
     ai_explanation_rx: Option<mpsc::Receiver<Result<OutputAnalysisData, String>>>,
@@ -461,6 +462,20 @@ pub struct DesktopBackend {
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
     deferred_connection_refreshes: Vec<DeferredConnectionRefresh>,
     tunnel_handle: Option<TunnelHandle>,
+}
+
+#[derive(Clone)]
+pub enum ConfirmAction {
+    DeleteServer(usize),
+    DeleteRemoteEntry(RemoteFileEntry),
+}
+
+#[derive(Clone)]
+pub struct ConfirmDialog {
+    pub title: String,
+    pub message: String,
+    pub confirm_label: String,
+    pub action: ConfirmAction,
 }
 
 impl DesktopBackend {
@@ -506,6 +521,7 @@ impl DesktopBackend {
             show_ai_explanation_dialog: false,
             ai_explanation: None,
             error_dialog: None,
+            confirm_dialog: None,
             status_message,
             ai_rx: None,
             ai_explanation_rx: None,
@@ -895,6 +911,34 @@ impl DesktopBackend {
         self.status_message = "服务器已删除".to_string();
     }
 
+    pub fn request_delete_server(&mut self, index: usize) {
+        let Some(server_name) = self.servers.get(index).map(|server| server.name.clone()) else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        self.close_popups();
+        self.confirm_dialog = Some(ConfirmDialog {
+            title: "删除服务器".to_string(),
+            message: format!("确定删除服务器「{}」吗？该操作会断开对应 SSH 会话。", server_name),
+            confirm_label: "删除".to_string(),
+            action: ConfirmAction::DeleteServer(index),
+        });
+    }
+
+    pub fn cancel_confirm_dialog(&mut self) {
+        self.confirm_dialog = None;
+    }
+
+    pub fn confirm_pending_action(&mut self) {
+        let Some(dialog) = self.confirm_dialog.take() else {
+            return;
+        };
+        match dialog.action {
+            ConfirmAction::DeleteServer(index) => self.delete_server(index),
+            ConfirmAction::DeleteRemoteEntry(entry) => self.delete_remote_entry(entry),
+        }
+    }
+
     pub fn poll_server_status(&mut self) -> bool {
         let Some(rx) = &self.status_rx else {
             return false;
@@ -942,6 +986,7 @@ impl DesktopBackend {
         self.show_command_dialog = false;
         self.show_ai_explanation_dialog = false;
         self.error_dialog = None;
+        self.confirm_dialog = None;
     }
 
 
@@ -1056,7 +1101,18 @@ impl DesktopBackend {
             self.status_message = "请先选择文件".to_string();
             return;
         };
-        self.delete_remote_entry(entry);
+        self.request_delete_remote_entry(entry);
+    }
+
+    pub fn request_delete_remote_entry(&mut self, entry: RemoteFileEntry) {
+        let kind = if entry.is_dir { "目录" } else { "文件" };
+        self.close_popups();
+        self.confirm_dialog = Some(ConfirmDialog {
+            title: format!("删除{kind}"),
+            message: format!("确定删除{kind}「{}」吗？", entry.name),
+            confirm_label: "删除".to_string(),
+            action: ConfirmAction::DeleteRemoteEntry(entry),
+        });
     }
 
     pub fn upload_local_file(&mut self, local_path: PathBuf) {

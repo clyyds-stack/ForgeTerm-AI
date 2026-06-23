@@ -554,11 +554,11 @@ impl App {
                             });
                             ui.allocate_new_ui(UiBuilder::new().max_rect(actions_rect), |ui| {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if server_action_button(ui, ">", "??").clicked() {
+                                    if server_action_button(ui, ">", "连接").clicked() {
                                         self.backend.connect_server_session(index);
                                     }
                                     if server_action_button(ui, "x", "删除").clicked() {
-                                        self.backend.delete_server(index);
+                                        self.backend.request_delete_server(index);
                                     }
                                     if server_action_button(ui, "e", "编辑").clicked() {
                                         self.backend.open_edit_server_form(index);
@@ -1267,11 +1267,17 @@ impl App {
                     .unwrap_or_else(|| "/".to_string());
                 ui.horizontal(|ui| {
                     ui.add_space(3.0);
-                    ui.label(
-                        RichText::new(path)
-                            .size(13.0)
-                            .color(FileManagerLight::TEXT)
-                            .monospace(),
+                    let actions_width = 150.0;
+                    let path_width = (ui.available_width() - actions_width).max(80.0);
+                    ui.add_sized(
+                        [path_width, 22.0],
+                        egui::Label::new(
+                            RichText::new(ellipsize_middle(&path, 72))
+                                .size(13.0)
+                                .color(FileManagerLight::TEXT)
+                                .monospace(),
+                        )
+                        .truncate(),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.add_space(4.0);
@@ -1452,7 +1458,7 @@ impl App {
                                                 ui.close_menu();
                                             }
                                             if file_context_menu_row(ui, "删除").clicked() {
-                                                self.backend.delete_remote_entry(menu_entry.clone());
+                                                self.backend.request_delete_remote_entry(menu_entry.clone());
                                                 ui.close_menu();
                                             }
                                         });
@@ -1642,13 +1648,20 @@ impl App {
                     .inner_margin(Margin::same(4))
                     .show(ui, |ui| {
                         ui.set_min_width(318.0);
-                        let models = self.backend.available_models.clone();
-                        for model in models {
-                            if dark_dropdown_item(ui, &model, self.backend.ai_config.model == model, 310.0).clicked() {
-                                self.backend.set_model_from_list(model);
-                                ui.memory_mut(|memory| memory.close_popup());
+                        ScrollArea::vertical()
+                            .id_salt("model_picker_scroll")
+                            .max_height(220.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                let models = self.backend.available_models.clone();
+                                for model in models {
+                                    if dark_dropdown_item(ui, &model, self.backend.ai_config.model == model, 310.0).clicked() {
+                                        self.backend.set_model_from_list(model);
+                                        ui.memory_mut(|memory| memory.close_popup());
+                                    }
+                                }
                             }
-                        }
+                        );
                     });
             });
         }
@@ -1908,6 +1921,51 @@ impl App {
                 });
             });
     }
+
+    fn render_confirm_dialog(&mut self, ctx: &Context) {
+        let Some(dialog) = self.backend.confirm_dialog.clone() else {
+            return;
+        };
+        let size = Vec2::new(360.0, 158.0);
+        let pos = popup_pos(ctx, &mut self.error_dialog_pos, size);
+        egui::Window::new("confirm_dialog")
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(size)
+            .frame(
+                Frame::NONE
+                    .fill(Color32::from_rgb(17, 22, 30))
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                    .corner_radius(4.0)
+                    .inner_margin(Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(332.0);
+                drag_popup_title_bar(ui, &mut self.error_dialog_pos, 332.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(dialog.title).size(14.0).color(TokyoNight::FG_STRONG).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.cancel_confirm_dialog();
+                        }
+                    });
+                });
+                soft_separator(ui);
+                ui.add_space(2.0);
+                ui.label(RichText::new(dialog.message).size(12.0).color(TokyoNight::FG));
+                ui.add_space(18.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if primary_button(ui, &dialog.confirm_label).clicked() {
+                        self.backend.confirm_pending_action();
+                    }
+                    if secondary_button(ui, "取消").clicked() {
+                        self.backend.cancel_confirm_dialog();
+                    }
+                });
+            });
+    }
 }
 
 impl eframe::App for App {
@@ -1947,6 +2005,7 @@ impl eframe::App for App {
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
         self.render_file_editor(ctx);
+        self.render_confirm_dialog(ctx);
         self.render_error_dialog(ctx);
     }
 }
@@ -2206,6 +2265,40 @@ fn compact_transfer_name(name: &str) -> String {
         .collect();
     format!("{head}..{tail}")
 }
+
+fn ellipsize_end(text: &str, max_chars: usize) -> String {
+    if max_chars <= 3 {
+        return text.chars().take(max_chars).collect();
+    }
+    if text.chars().count() <= max_chars {
+        text.to_string()
+    } else {
+        format!("{}...", text.chars().take(max_chars - 3).collect::<String>())
+    }
+}
+
+fn ellipsize_middle(text: &str, max_chars: usize) -> String {
+    if max_chars <= 5 {
+        return ellipsize_end(text, max_chars);
+    }
+    if text.chars().count() <= max_chars {
+        text.to_string()
+    } else {
+        let head_count = (max_chars - 3) / 2;
+        let tail_count = max_chars - 3 - head_count;
+        let head: String = text.chars().take(head_count).collect();
+        let tail: String = text
+            .chars()
+            .rev()
+            .take(tail_count)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        format!("{head}...{tail}")
+    }
+}
+
 fn add_server_button(ui: &mut Ui) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 30.0), Sense::click());
     let color = if response.hovered() {
@@ -2743,10 +2836,12 @@ fn file_table_cell_light(
         ],
         Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
     );
-    ui.painter().text(
-        egui::pos2(rect.min.x + if primary { 8.0 } else { 10.0 }, rect.center().y),
+    let text_pos = egui::pos2(rect.min.x + if primary { 8.0 } else { 10.0 }, rect.center().y);
+    let clip_rect = rect.shrink2(Vec2::new(6.0, 0.0));
+    ui.painter().with_clip_rect(clip_rect).text(
+        text_pos,
         Align2::LEFT_CENTER,
-        text,
+        ellipsize_end(&text, ((clip_rect.width() - 4.0) / 7.0).floor().max(1.0) as usize),
         egui::FontId::proportional(12.5),
         FileManagerLight::TEXT,
     );
@@ -2851,10 +2946,14 @@ fn file_table_name_cell_v3(
     } else {
         paint_file_icon(ui, icon_pos);
     }
-    ui.painter().text(
-        egui::pos2(rect.min.x + 38.0, rect.center().y),
+    let text_rect = Rect::from_min_max(
+        egui::pos2(rect.min.x + 38.0, rect.min.y),
+        egui::pos2(rect.max.x - 6.0, rect.max.y),
+    );
+    ui.painter().with_clip_rect(text_rect).text(
+        egui::pos2(text_rect.min.x, rect.center().y),
         Align2::LEFT_CENTER,
-        name,
+        ellipsize_end(name, (text_rect.width() / 7.0).floor().max(1.0) as usize),
         egui::FontId::proportional(12.5),
         FileManagerLight::TEXT,
     );

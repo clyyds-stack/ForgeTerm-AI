@@ -243,7 +243,8 @@ impl TerminalPanel {
         } else {
             origin
         };
-        let input_width = (terminal_rect.max.x - input_origin.x - padding.x).max(160.0);
+        let input_width = (terminal_rect.max.x - input_origin.x - padding.x)
+            .clamp(cell_width.max(12.0), terminal_width.max(1.0));
         let input_rect = Rect::from_min_size(
             input_origin,
             Vec2::new(input_width, cell_height + 3.0),
