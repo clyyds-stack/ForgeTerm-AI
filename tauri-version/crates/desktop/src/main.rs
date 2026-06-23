@@ -1802,7 +1802,9 @@ impl eframe::App for App {
         if self.backend.poll_tunnel_events() {
             ctx.request_repaint();
         }
-        self.backend.poll_server_status();
+        if self.backend.poll_server_status() {
+            ctx.request_repaint();
+        }
         if self.backend.poll_realtime_server_metrics() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }

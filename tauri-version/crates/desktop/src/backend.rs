@@ -691,9 +691,9 @@ impl DesktopBackend {
         self.status_message = "服务器已删除".to_string();
     }
 
-    pub fn poll_server_status(&mut self) {
+    pub fn poll_server_status(&mut self) -> bool {
         let Some(rx) = &self.status_rx else {
-            return;
+            return false;
         };
         match rx.try_recv() {
             Ok((index, Ok(metrics))) => {
@@ -702,6 +702,7 @@ impl DesktopBackend {
                 }
                 self.status_rx = None;
                 self.status_message = "状态已更新".to_string();
+                true
             }
             Ok((index, Err(error))) => {
                 if let Some(workspace) = self.workspaces.get_mut(index) {
@@ -709,15 +710,16 @@ impl DesktopBackend {
                 }
                 self.status_rx = None;
                 self.status_message = format!("操作失败：{error}");
+                true
             }
-            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Empty) => false,
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.status_rx = None;
                 self.status_message = "状态已更新".to_string();
+                true
             }
         }
     }
-
     pub fn open_tunnel_dialog(&mut self) {
         self.close_popups();
         self.show_tunnel_dialog = true;
@@ -1352,7 +1354,7 @@ impl DesktopBackend {
         }
         let should_refresh = workspace
             .last_metrics_refresh
-            .map(|last| last.elapsed() >= Duration::from_secs(2))
+            .map(|last| last.elapsed() >= Duration::from_secs(1))
             .unwrap_or(true);
         if !should_refresh {
             return false;
