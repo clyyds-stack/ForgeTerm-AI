@@ -17,6 +17,7 @@ use crate::remote_files::{
     RemoteTextFile, SftpWorkerRequest,
 };
 use crate::remote_status::{self, ServerMetrics};
+use crate::tunnel::{self, TunnelEvent, TunnelHandle, TunnelRequest};
 use crate::workspace::{FileWorkspace, ServerWorkspace};
 
 struct DeferredConnectionRefresh {
@@ -255,6 +256,7 @@ pub struct DesktopBackend {
     last_model_fetch_base_url: Option<String>,
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
     deferred_connection_refreshes: Vec<DeferredConnectionRefresh>,
+    tunnel_handle: Option<TunnelHandle>,
 }
 
 impl DesktopBackend {
@@ -307,6 +309,7 @@ impl DesktopBackend {
             last_model_fetch_base_url: None,
             status_rx: None,
             deferred_connection_refreshes: Vec::new(),
+            tunnel_handle: None,
         }
     }
 
@@ -1281,44 +1284,88 @@ impl DesktopBackend {
 
     pub fn start_tunnel(&mut self) {
         let Some(server_index) = self.selected_server else {
-            self.status_message = "状态已更新".to_string();
+            self.status_message = "请先选择服务器".to_string();
             return;
         };
         let Some(server) = self.servers.get(server_index).cloned() else {
-            self.status_message = "状态已更新".to_string();
+            self.status_message = "请先选择服务器".to_string();
             return;
         };
 
         let local_port = match self.tunnel_draft.local_port.trim().parse::<u16>() {
             Ok(port) if port > 0 => port,
             _ => {
-                self.status_message = "状态已更新".to_string();
+                self.status_message = "本地端口无效".to_string();
                 return;
             }
         };
-        let remote_host = self.tunnel_draft.remote_host.trim();
+        let remote_host = self.tunnel_draft.remote_host.trim().to_string();
         if remote_host.is_empty() {
-            self.status_message = "状态已更新".to_string();
+            self.status_message = "远程主机不能为空".to_string();
             return;
         }
         let remote_port = match self.tunnel_draft.remote_port.trim().parse::<u16>() {
             Ok(port) if port > 0 => port,
             _ => {
-                self.status_message = "状态已更新".to_string();
+                self.status_message = "远程端口无效".to_string();
                 return;
             }
         };
 
-        let _ = (server, local_port, remote_host, remote_port);
-        self.tunnel_active = false;
-        self.status_message = "状态已更新".to_string();
+        self.stop_tunnel();
+        let request = TunnelRequest {
+            server,
+            local_port,
+            remote_host: remote_host.clone(),
+            remote_port,
+        };
+        match tunnel::start_local_forward(request) {
+            Ok(handle) => {
+                self.tunnel_handle = Some(handle);
+                self.tunnel_active = true;
+                self.status_message =
+                    format!("隧道已启动：127.0.0.1:{local_port} -> {remote_host}:{remote_port}");
+            }
+            Err(error) => {
+                self.tunnel_handle = None;
+                self.tunnel_active = false;
+                self.status_message = format!("隧道启动失败：{error}");
+            }
+        }
     }
 
     pub fn stop_tunnel(&mut self) {
+        self.tunnel_handle = None;
         self.tunnel_active = false;
-        self.status_message = "状态已更新".to_string();
+        self.status_message = "隧道已停止".to_string();
     }
 
+    pub fn poll_tunnel_events(&mut self) -> bool {
+        let mut event = None;
+        if let Some(handle) = &self.tunnel_handle {
+            match handle.event_rx.try_recv() {
+                Ok(received) => event = Some(received),
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => event = Some(TunnelEvent::Stopped),
+            }
+        }
+
+        let Some(event) = event else {
+            return false;
+        };
+
+        match event {
+            TunnelEvent::Stopped => {
+                self.tunnel_handle = None;
+                self.tunnel_active = false;
+                self.status_message = "隧道已停止".to_string();
+            }
+            TunnelEvent::ConnectionFailed(error) => {
+                self.status_message = format!("隧道连接失败：{error}");
+            }
+        }
+        true
+    }
     pub fn poll_ai_events(&mut self) -> bool {
         let mut finished = None;
         if let Some(rx) = &self.ai_rx {

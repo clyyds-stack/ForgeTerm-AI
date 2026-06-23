@@ -4,6 +4,7 @@ mod backend;
 mod remote_files;
 mod remote_status;
 mod terminal;
+mod tunnel;
 mod workspace;
 
 use backend::{DesktopBackend, FileManagerState};
@@ -1782,6 +1783,9 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         if self.backend.poll_ai_explanation_events() {
+            ctx.request_repaint();
+        }
+        if self.backend.poll_tunnel_events() {
             ctx.request_repaint();
         }
         self.backend.poll_server_status();
