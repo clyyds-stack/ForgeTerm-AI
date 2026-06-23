@@ -213,6 +213,9 @@ impl DesktopBackend {
     }
 
     pub fn visible_ai_model(&self) -> &str {
+        if !self.ai_configured {
+            return "AI 未配置";
+        }
         if self.active_ai_model.trim().is_empty() {
             &self.ai_config.model
         } else {
