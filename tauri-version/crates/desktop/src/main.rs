@@ -1164,6 +1164,7 @@ impl App {
             return;
         }
         self.backend.poll_model_list();
+        self.backend.auto_fetch_models_for_current_base_url();
         let pos = popup_pos(ctx, &mut self.ai_settings_pos, Vec2::new(460.0, 330.0));
 
         egui::Window::new("ai_settings_dialog")
@@ -1201,10 +1202,6 @@ impl App {
                         self.backend.fetch_available_models();
                     }
                 });
-                if let Some(error) = self.backend.model_picker_error.as_deref() {
-                    ui.add_space(3.0);
-                    ui.label(RichText::new(error).size(11.0).color(TokyoNight::RED));
-                }
                 form_label(ui, "API Key");
                 dark_text_input(ui, &mut self.backend.ai_key_input, 424.0, true);
                 ui.add_space(12.0);
