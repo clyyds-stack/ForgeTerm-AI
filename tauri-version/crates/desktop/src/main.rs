@@ -1036,21 +1036,28 @@ impl App {
         }
 
         let bounds = ui.max_rect();
+        let margin = 10.0;
         let anchor = self
             .ai_explanation_anchor
             .unwrap_or_else(|| egui::pos2(bounds.min.x + 24.0, bounds.min.y + 42.0));
-        let width = 340.0_f32.min((bounds.width() - 24.0).max(190.0));
-        let height = if loading { 36.0_f32 } else { 98.0_f32 }
-            .min((bounds.height() - 18.0).max(44.0));
-        let mut min = egui::pos2(anchor.x + 8.0, anchor.y + 6.0);
-        if min.x + width > bounds.max.x - 10.0 {
-            min.x = (bounds.max.x - width - 10.0).max(bounds.min.x + 10.0);
+        let width = 360.0_f32.min((bounds.width() - margin * 2.0).max(190.0));
+        let max_height = (bounds.height() * 0.58).clamp(64.0, 220.0);
+        let height = if loading {
+            36.0_f32
+        } else {
+            ai_explanation_tip_height(result.as_deref().unwrap_or_default(), width)
         }
-        if min.y + height > bounds.max.y - 10.0 {
+        .min(max_height)
+        .min((bounds.height() - margin * 2.0).max(44.0));
+        let mut min = egui::pos2(anchor.x + 8.0, anchor.y + 6.0);
+        if min.x + width > bounds.max.x - margin {
+            min.x = (bounds.max.x - width - margin).max(bounds.min.x + margin);
+        }
+        if min.y + height > bounds.max.y - margin {
             min.y = (anchor.y - height - 8.0).max(bounds.min.y + 10.0);
         }
-        if min.y + height > bounds.max.y - 10.0 {
-            min.y = (bounds.max.y - height - 10.0).max(bounds.min.y + 10.0);
+        if min.y + height > bounds.max.y - margin {
+            min.y = (bounds.max.y - height - margin).max(bounds.min.y + margin);
         }
         let rect = Rect::from_min_size(min, Vec2::new(width, height));
         ui.allocate_rect(rect, Sense::hover());
@@ -2988,6 +2995,17 @@ fn compact_inline_text(text: &str, max_chars: usize) -> String {
                 .collect::<String>()
         )
     }
+}
+
+fn ai_explanation_tip_height(text: &str, width: f32) -> f32 {
+    let content_width = (width - 44.0).max(120.0);
+    let chars_per_line = (content_width / 7.0).floor().max(18.0) as usize;
+    let visual_lines: usize = text
+        .lines()
+        .map(|line| (line.chars().count().max(1) + chars_per_line - 1) / chars_per_line)
+        .sum::<usize>()
+        .max(1);
+    (34.0 + visual_lines as f32 * 18.0).clamp(58.0, 220.0)
 }
 
 fn strip_risk_prefix(text: &str) -> String {
