@@ -748,6 +748,7 @@ impl App {
                                 let explain_text = result.selected_text.clone();
                                 let explain_pos = result.selection_tip_pos;
                                 result.response.context_menu(|ui| {
+                                    apply_compact_context_menu_style(ui);
                                     terminal_context_menu(ui, |ui| {
                                         if ai_explain_context_menu_row(ui).clicked() {
                                             if let Some(text) = explain_text.clone() {
@@ -1451,6 +1452,7 @@ impl App {
                                         self.backend.select_remote_entry(entry.clone());
                                     }
                                     response.context_menu(|ui| {
+                                        apply_compact_context_menu_style(ui);
                                         file_context_menu(ui, |ui| {
                                             if file_context_menu_row(ui, "重命名").clicked() {
                                                 self.backend.begin_rename_remote_entry(menu_entry.clone());
@@ -3080,18 +3082,26 @@ fn file_new_dir_actions_cell_v3(ui: &mut Ui, width: f32) -> egui::Response {
 fn file_context_menu(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     Frame::NONE
         .fill(Color32::from_rgb(17, 22, 30))
-        .stroke(Stroke::new(1.0, FileManagerLight::BORDER))
-        .corner_radius(4.0)
-        .inner_margin(Margin::symmetric(4, 4))
+        .corner_radius(3.0)
+        .inner_margin(Margin::symmetric(2, 2))
         .show(ui, |ui| {
-            ui.set_min_width(82.0);
+            ui.set_min_width(68.0);
             add_contents(ui);
         });
 }
 
+fn apply_compact_context_menu_style(ui: &mut Ui) {
+    let mut style = (*ui.ctx().style()).clone();
+    style.visuals.window_fill = Color32::from_rgb(17, 22, 30);
+    style.visuals.window_stroke = Stroke::NONE;
+    style.visuals.popup_shadow = eframe::epaint::Shadow::NONE;
+    style.spacing.window_margin = Margin::same(0);
+    ui.set_style(style);
+}
+
 fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
-    let width = ui.available_width().max(78.0);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
+    let width = ui.available_width().max(64.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::click());
     let fill = if response.hovered() {
         FileManagerLight::ROW_HOVER
     } else {
@@ -3111,18 +3121,17 @@ fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
 fn terminal_context_menu(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     Frame::NONE
         .fill(Color32::from_rgb(17, 22, 30))
-        .stroke(Stroke::new(1.0, Color32::from_rgb(38, 45, 57)))
-        .corner_radius(4.0)
-        .inner_margin(Margin::symmetric(4, 4))
+        .corner_radius(3.0)
+        .inner_margin(Margin::symmetric(2, 2))
         .show(ui, |ui| {
-            ui.set_min_width(108.0);
+            ui.set_min_width(76.0);
             add_contents(ui);
         });
 }
 
 fn ai_explain_context_menu_row(ui: &mut Ui) -> egui::Response {
-    let width = ui.available_width().max(104.0);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+    let width = ui.available_width().max(72.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::click());
     let fill = if response.hovered() {
         Color32::from_rgb(24, 30, 40)
     } else {
@@ -3133,14 +3142,14 @@ fn ai_explain_context_menu_row(ui: &mut Ui) -> egui::Response {
     } else {
         TokyoNight::FG
     };
-    ui.painter().rect_filled(rect, 3.0, fill);
+    ui.painter().rect_filled(rect, 2.0, fill);
     paint_robot_tool(
         ui,
-        egui::pos2(rect.min.x + 16.0, rect.center().y),
+        egui::pos2(rect.min.x + 13.0, rect.center().y),
         if response.hovered() { TokyoNight::BLUE } else { TokyoNight::COMMENT },
     );
     ui.painter().text(
-        egui::pos2(rect.min.x + 34.0, rect.center().y),
+        egui::pos2(rect.min.x + 27.0, rect.center().y),
         Align2::LEFT_CENTER,
         "解释",
         FontId::new(12.0, FontFamily::Proportional),
