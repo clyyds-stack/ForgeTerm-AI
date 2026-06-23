@@ -865,7 +865,7 @@ impl App {
 
     fn ai_command_panel_height(&self) -> f32 {
         if self.backend.show_command_dialog {
-            136.0
+            116.0
         } else if self.backend.ai_busy && !self.backend.pending_ai_request.trim().is_empty() {
             44.0
         } else {
@@ -934,20 +934,20 @@ impl App {
         };
 
         let bounds = ui.max_rect();
-        let width = 430.0_f32.min((bounds.width() - 24.0).max(260.0));
-        let height = 126.0_f32.min((bounds.height() - 8.0).max(112.0));
+        let width = 430.0_f32.min((bounds.width() - 24.0).max(280.0));
+        let height = 106.0_f32.min((bounds.height() - 8.0).max(98.0));
         let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
-            .rect_filled(rect, 5.0, Color32::from_rgb(17, 22, 30));
+            .rect_filled(rect, 4.0, Color32::from_rgb(15, 20, 28));
         ui.painter().rect_stroke(
             rect,
-            5.0,
-            Stroke::new(1.0, Color32::from_rgb(48, 58, 74)),
+            4.0,
+            Stroke::new(1.0, Color32::from_rgb(42, 51, 66)),
             egui::StrokeKind::Inside,
         );
 
-        let content_rect = rect.shrink2(Vec2::new(12.0, 8.0));
+        let content_rect = rect.shrink2(Vec2::new(12.0, 7.0));
         ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
             ui.set_width(content_rect.width());
             let risk_color = if suggestion.risk_level == "high" {
@@ -970,25 +970,30 @@ impl App {
                 ui.label(
                     RichText::new(compact_inline_text(
                         &strip_risk_prefix(&suggestion.risk_note),
-                        48,
+                        46,
                     ))
                     .size(12.0)
                     .color(TokyoNight::FG),
                 );
             });
-            ui.add_space(2.0);
+            ui.add_space(1.0);
             ui.label(
                 RichText::new(format!(
                     "解释：{}",
-                    compact_inline_text(&suggestion.explanation, 58)
+                    compact_inline_text(&suggestion.explanation, 54)
                 ))
                 .size(12.0)
                 .color(TokyoNight::FG),
             );
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             dark_text_input(ui, &mut self.backend.editable_command, content_rect.width(), false);
-            ui.add_space(7.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.add_space((content_rect.width() - 132.0).max(0.0));
+                if secondary_button(ui, "取消").clicked() {
+                    self.backend.cancel_pending_command();
+                }
+                ui.add_space(6.0);
                 if primary_button(ui, "执行").clicked() {
                     let command = self.backend.editable_command.trim().to_string();
                     if command.is_empty() {
@@ -1003,9 +1008,6 @@ impl App {
                             self.backend.status_message = "未连接".to_string();
                         }
                     }
-                }
-                if secondary_button(ui, "取消").clicked() {
-                    self.backend.cancel_pending_command();
                 }
             });
         });
