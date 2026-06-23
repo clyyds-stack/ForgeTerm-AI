@@ -1408,10 +1408,6 @@ impl App {
                     .max_height(300.0)
                     .show(ui, |ui| {
                         info_block(ui, "解释", &explanation.analysis, TokyoNight::LINE, TokyoNight::SURFACE1);
-                        if !explanation.recovery.trim().is_empty() {
-                            ui.add_space(8.0);
-                            info_block(ui, "建议", &explanation.recovery, TokyoNight::BLUE, TokyoNight::SURFACE1);
-                        }
                     });
                 ui.add_space(12.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
