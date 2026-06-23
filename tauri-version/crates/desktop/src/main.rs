@@ -1202,7 +1202,7 @@ impl App {
                     }
                 });
                 form_label(ui, "API Key");
-                dark_text_input(ui, &mut self.backend.ai_key_input, 424.0, false);
+                dark_text_input(ui, &mut self.backend.ai_key_input, 424.0, true);
                 ui.add_space(12.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if primary_button(ui, "保存").clicked() {
