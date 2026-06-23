@@ -1220,8 +1220,13 @@ impl App {
 
     fn render_model_picker(&mut self, ui: &mut Ui) {
         let popup_id = ui.make_persistent_id("model_picker_popup");
-        let response = dark_dropdown_button(ui, &self.backend.ai_config.model, 326.0);
-        if response.clicked() {
+        let display_model = if self.backend.available_models.is_empty() {
+            "请先获取模型"
+        } else {
+            &self.backend.ai_config.model
+        };
+        let response = dark_dropdown_button(ui, display_model, 326.0);
+        if response.clicked() && !self.backend.available_models.is_empty() {
             ui.memory_mut(|memory| memory.toggle_popup(popup_id));
         }
         let popup_open = ui.memory(|memory| memory.is_popup_open(popup_id));
@@ -1235,10 +1240,7 @@ impl App {
                     .inner_margin(Margin::same(4))
                     .show(ui, |ui| {
                         ui.set_min_width(318.0);
-                        let mut models = self.backend.available_models.clone();
-                        if models.is_empty() {
-                            models.push(self.backend.ai_config.model.clone());
-                        }
+                        let models = self.backend.available_models.clone();
                         for model in models {
                             if dark_dropdown_item(ui, &model, self.backend.ai_config.model == model, 310.0).clicked() {
                                 self.backend.set_model_from_list(model);

@@ -972,6 +972,14 @@ impl DesktopBackend {
             Ok(Ok(models)) => {
                 let count = models.len();
                 self.available_models = models;
+                if !self.available_models.is_empty()
+                    && !self
+                        .available_models
+                        .iter()
+                        .any(|model| model == &self.ai_config.model)
+                {
+                    self.set_model_from_list(self.available_models[0].clone());
+                }
                 self.model_list_loading = false;
                 self.model_list_rx = None;
                 self.status_message = format!("已获取 {count} 个模型");
