@@ -44,7 +44,8 @@ impl Default for TerminalPanel {
 }
 
 impl TerminalPanel {
-    pub fn poll_events(&mut self, ctx: &egui::Context) {
+    pub fn poll_events(&mut self, ctx: &egui::Context) -> bool {
+        let mut connected_now = false;
         if let Some(rx) = &self.event_rx {
             while let Ok(event) = rx.try_recv() {
                 match event {
@@ -64,6 +65,7 @@ impl TerminalPanel {
                     }
                     SshEvent::Connected => {
                         self.connected = true;
+                        connected_now = true;
                         self.status = "已连接".into();
                         if !self.screen_initialized {
                             self.parser = Parser::new(self.rows, self.cols, 0);
@@ -75,6 +77,7 @@ impl TerminalPanel {
                 }
             }
         }
+        connected_now
     }
 
     pub fn connect(&mut self, host: &str, port: u16, username: &str, password: &str) {
@@ -94,7 +97,7 @@ impl TerminalPanel {
     }
 
     pub fn render_terminal(&mut self, ui: &mut Ui, ctx: &egui::Context) -> Option<String> {
-        self.poll_events(ctx);
+        let _ = self.poll_events(ctx);
 
         let font_id = FontId::new(13.0, egui::FontFamily::Proportional);
         let cell_width = 7.8;

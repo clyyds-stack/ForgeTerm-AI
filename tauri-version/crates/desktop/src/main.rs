@@ -181,8 +181,6 @@ impl App {
             }
         }
         self.backend.status_message = format!("正在连接 {}", server.host);
-        self.backend.refresh_server_metrics(server_index);
-        self.backend.refresh_files("/");
     }
 
     fn close_terminal_session(&mut self, server_index: usize, session_index: usize) {
@@ -536,8 +534,6 @@ impl App {
                                         if let Some(terminal) = self.terminal_for_server_mut(index) {
                                             terminal.connect(&server.host, server.port, &server.username, &server.password);
                                         }
-                                        self.backend.refresh_server_metrics(index);
-                                        self.backend.refresh_files("/");
                                     }
                                     if server_action_button(ui, "x", "删除").clicked() {
                                         if index < self.terminal_pages.len() {
@@ -1359,9 +1355,20 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.sync_terminal_pages();
-        for sessions in &mut self.terminal_pages {
+        let mut connected_servers = Vec::new();
+        for (server_index, sessions) in self.terminal_pages.iter_mut().enumerate() {
             for terminal in sessions {
-                terminal.poll_events(ctx);
+                if terminal.poll_events(ctx) {
+                    connected_servers.push(server_index);
+                }
+            }
+        }
+        connected_servers.sort_unstable();
+        connected_servers.dedup();
+        for server_index in connected_servers {
+            if self.backend.selected_server == Some(server_index) {
+                self.backend.refresh_server_metrics(server_index);
+                self.backend.refresh_files("/");
             }
         }
         if self.backend.poll_ai_events() {
