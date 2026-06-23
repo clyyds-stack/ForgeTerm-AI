@@ -4,6 +4,7 @@ mod backend;
 mod remote_files;
 mod remote_status;
 mod terminal;
+mod workspace;
 
 use backend::DesktopBackend;
 use remote_files::FileTransferDirection;

@@ -80,6 +80,8 @@ File operations should later move behind `FileWorkspace` methods, but the first 
 - Re-export it from `crates/desktop/src/main.rs` or `mod.rs` as needed.
 - Keep existing `App` and `DesktopBackend` fields unchanged.
 
+Status: completed on 2026-06-24. `workspace.rs` now defines `ServerWorkspace` and `FileWorkspace`, but no existing state has been migrated yet. The module temporarily uses `#![allow(dead_code)]`; remove it once step 2 starts using the types.
+
 Verification:
 
 ```bash
