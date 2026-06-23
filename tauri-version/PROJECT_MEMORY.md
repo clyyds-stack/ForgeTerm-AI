@@ -493,3 +493,5 @@ The current-server status card must not overlap the bottom action area. When rea
 AI Provider 解析 OpenAI 兼容响应时不能只读取 `choices[0].message.content` 字符串。必须兼容字符串 content、数组 content、`reasoning_content`，以及流式 delta 中的同类字段，避免兼容服务返回合法内容时误报 `Parse error: No content in response`。
 
 AI 中文命令建议仍必须最终得到 JSON 对象 `{ "command": "...", "explanation": "..." }` 才能进入命令确认弹窗。解析器需要兼容模型把 JSON 包在 Markdown 代码块里，或在前后加少量说明文字的情况；但如果完全没有 JSON，只能弹中文错误提示并要求重试，不能从自然语言里猜命令执行。
+
+命令确认弹窗必须保持紧凑，不要做成大面积空白卡片。当前目标尺寸约 `500x330`，内容宽约 `468px`，标题字号约 `16px`，说明/风险/命令输入之间使用短间距；除非用户明确要求，不要回退到 `620x430` 的大弹窗。

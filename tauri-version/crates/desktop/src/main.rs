@@ -1312,21 +1312,22 @@ impl App {
             self.backend.show_command_dialog = false;
             return;
         };
-        let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(620.0, 430.0));
+        let size = Vec2::new(500.0, 330.0);
+        let pos = popup_pos(ctx, &mut self.command_dialog_pos, size);
         egui::Window::new("command_dialog")
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
             .fixed_pos(pos)
-            .fixed_size(Vec2::new(620.0, 430.0))
-            .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(20)))
+            .fixed_size(size)
+            .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(16)))
             .show(ctx, |ui| {
-                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 580.0);
+                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 468.0);
                 ui.label(RichText::new("命令确认").size(11.0).color(TokyoNight::BLUE).strong());
-                ui.label(RichText::new("执行前确认命令").size(20.0).color(TokyoNight::FG_STRONG).strong());
-                ui.add_space(10.0);
-                info_block(ui, "说明", &suggestion.explanation, TokyoNight::LINE, TokyoNight::SURFACE1);
+                ui.label(RichText::new("执行前确认命令").size(16.0).color(TokyoNight::FG_STRONG).strong());
                 ui.add_space(8.0);
+                info_block(ui, "说明", &suggestion.explanation, TokyoNight::LINE, TokyoNight::SURFACE1);
+                ui.add_space(6.0);
                 let risk_color = if suggestion.risk_level == "high" {
                     TokyoNight::RED
                 } else if suggestion.risk_level == "medium" {
@@ -1346,10 +1347,10 @@ impl App {
                     risk_color,
                     Color32::from_rgba_unmultiplied(210, 153, 34, 24),
                 );
-                ui.add_space(12.0);
+                ui.add_space(8.0);
                 ui.label(RichText::new("命令").size(12.0).color(TokyoNight::COMMENT));
-                dark_text_input(ui, &mut self.backend.editable_command, 580.0, false);
-                ui.add_space(14.0);
+                dark_text_input(ui, &mut self.backend.editable_command, 468.0, false);
+                ui.add_space(10.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if primary_button(ui, "执行").clicked() {
                         let command = self.backend.editable_command.trim().to_string();
