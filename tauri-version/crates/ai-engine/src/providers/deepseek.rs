@@ -116,11 +116,8 @@ impl AiProvider for DeepSeekProvider {
 
         let value: serde_json::Value = serde_json::from_str(&text)
             .map_err(|error| AiEngineError::Parse(format!("Invalid JSON: {error}")))?;
-        value["choices"][0]["message"]["content"]
-            .as_str()
-            .map(str::trim)
-            .filter(|content| !content.is_empty())
-            .map(ToString::to_string)
+        extract_choice_text(&value)
+            .filter(|content| !content.trim().is_empty())
             .ok_or_else(|| AiEngineError::Parse("No content in response".to_string()))
     }
 
@@ -172,10 +169,10 @@ impl AiProvider for DeepSeekProvider {
                 }
 
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(data) {
-                    if let Some(delta) = value["choices"][0]["delta"]["content"].as_str() {
-                        full_content.push_str(delta);
+                    if let Some(delta) = extract_delta_text(&value) {
+                        full_content.push_str(&delta);
                         let _ = event_tx.send(AiStreamEvent::StreamChunk {
-                            delta: delta.to_string(),
+                            delta,
                         });
                     }
                 }
@@ -209,5 +206,82 @@ impl AiProvider for DeepSeekProvider {
 
     fn fast_model(&self) -> &str {
         &self.fast_model
+    }
+}
+
+fn extract_choice_text(value: &serde_json::Value) -> Option<String> {
+    let message = &value["choices"][0]["message"];
+    extract_text_part(&message["content"])
+        .or_else(|| extract_text_part(&message["reasoning_content"]))
+        .or_else(|| extract_text_part(&value["choices"][0]["text"]))
+}
+
+fn extract_delta_text(value: &serde_json::Value) -> Option<String> {
+    let delta = &value["choices"][0]["delta"];
+    extract_text_part(&delta["content"])
+        .or_else(|| extract_text_part(&delta["reasoning_content"]))
+        .or_else(|| extract_text_part(&value["choices"][0]["text"]))
+}
+
+fn extract_text_part(value: &serde_json::Value) -> Option<String> {
+    if let Some(text) = value.as_str() {
+        let text = text.trim();
+        return (!text.is_empty()).then(|| text.to_string());
+    }
+
+    if let Some(parts) = value.as_array() {
+        let text = parts
+            .iter()
+            .filter_map(|part| {
+                part.as_str()
+                    .map(ToString::to_string)
+                    .or_else(|| part["text"].as_str().map(ToString::to_string))
+                    .or_else(|| part["content"].as_str().map(ToString::to_string))
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let text = text.trim().to_string();
+        return (!text.is_empty()).then_some(text);
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_string_message_content() {
+        let value = serde_json::json!({
+            "choices": [{ "message": { "content": " hello " } }]
+        });
+
+        assert_eq!(extract_choice_text(&value).as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn extracts_array_message_content() {
+        let value = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": [
+                        { "type": "text", "text": "hello" },
+                        { "type": "text", "text": " world" }
+                    ]
+                }
+            }]
+        });
+
+        assert_eq!(extract_choice_text(&value).as_deref(), Some("hello world"));
+    }
+
+    #[test]
+    fn extracts_reasoning_content_when_content_is_empty() {
+        let value = serde_json::json!({
+            "choices": [{ "message": { "content": "", "reasoning_content": "reason" } }]
+        });
+
+        assert_eq!(extract_choice_text(&value).as_deref(), Some("reason"));
     }
 }
