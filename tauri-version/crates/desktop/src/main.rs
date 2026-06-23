@@ -843,7 +843,7 @@ impl App {
 
     fn ai_command_panel_height(&self) -> f32 {
         if self.backend.show_command_dialog {
-            164.0
+            136.0
         } else if self.backend.ai_busy && !self.backend.pending_ai_request.trim().is_empty() {
             44.0
         } else {
@@ -913,7 +913,7 @@ impl App {
 
         let bounds = ui.max_rect();
         let width = 430.0_f32.min((bounds.width() - 24.0).max(260.0));
-        let height = 150.0_f32.min((bounds.height() - 8.0).max(120.0));
+        let height = 126.0_f32.min((bounds.height() - 8.0).max(112.0));
         let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
@@ -925,7 +925,7 @@ impl App {
             egui::StrokeKind::Inside,
         );
 
-        let content_rect = rect.shrink2(Vec2::new(12.0, 10.0));
+        let content_rect = rect.shrink2(Vec2::new(12.0, 8.0));
         ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
             ui.set_width(content_rect.width());
             let risk_color = if suggestion.risk_level == "high" {
@@ -935,7 +935,7 @@ impl App {
             } else {
                 TokyoNight::GREEN
             };
-            ui.horizontal_centered(|ui| {
+            ui.horizontal(|ui| {
                 let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 14.0), Sense::hover());
                 ui.painter()
                     .circle_filled(dot_rect.center(), 3.2, risk_color);
@@ -954,7 +954,7 @@ impl App {
                     .color(TokyoNight::FG),
                 );
             });
-            ui.add_space(4.0);
+            ui.add_space(2.0);
             ui.label(
                 RichText::new(format!(
                     "解释：{}",
@@ -963,9 +963,9 @@ impl App {
                 .size(12.0)
                 .color(TokyoNight::FG),
             );
-            ui.add_space(8.0);
+            ui.add_space(6.0);
             dark_text_input(ui, &mut self.backend.editable_command, content_rect.width(), false);
-            ui.add_space(10.0);
+            ui.add_space(7.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if primary_button(ui, "执行").clicked() {
                     let command = self.backend.editable_command.trim().to_string();
