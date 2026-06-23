@@ -689,6 +689,7 @@ impl App {
                         if let Some(input) = submitted {
                             self.handle_terminal_submission(input);
                         }
+                        self.render_ai_generating_overlay(ui, ctx);
                     });
             });
             ui.allocate_new_ui(UiBuilder::new().max_rect(splitter_rect), |ui| {
@@ -781,6 +782,53 @@ impl App {
                     });
             });
     }
+
+    fn render_ai_generating_overlay(&self, ui: &mut Ui, ctx: &Context) {
+        if !self.backend.ai_busy
+            || self.backend.pending_ai_request.trim().is_empty()
+            || self.backend.show_command_dialog
+        {
+            return;
+        }
+
+        ctx.request_repaint_after(std::time::Duration::from_millis(120));
+        let bounds = ui.max_rect();
+        let width = 210.0_f32.min((bounds.width() - 24.0).max(120.0));
+        let height = 34.0;
+        let rect = Rect::from_min_size(
+            egui::pos2(bounds.min.x + 14.0, bounds.max.y - height - 14.0),
+            Vec2::new(width, height),
+        );
+        ui.painter()
+            .rect_filled(rect, 4.0, Color32::from_rgb(17, 22, 30));
+        ui.painter().rect_stroke(
+            rect,
+            4.0,
+            Stroke::new(1.0, Color32::from_rgb(48, 58, 74)),
+            egui::StrokeKind::Inside,
+        );
+
+        let center = egui::pos2(rect.min.x + 18.0, rect.center().y);
+        let t = ctx.input(|input| input.time) as f32;
+        for index in 0..8 {
+            let angle = t * 5.2 + index as f32 * std::f32::consts::TAU / 8.0;
+            let alpha = 0.25 + index as f32 * 0.08;
+            let pos = center + Vec2::angled(angle) * 7.0;
+            ui.painter().circle_filled(
+                pos,
+                1.6,
+                TokyoNight::BLUE.gamma_multiply(alpha.min(1.0)),
+            );
+        }
+        ui.painter().text(
+            egui::pos2(rect.min.x + 36.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            "AI 正在生成命令",
+            FontId::new(12.0, FontFamily::Proportional),
+            TokyoNight::FG,
+        );
+    }
+
     fn render_file_dock_v3(&mut self, ui: &mut Ui) {
         Frame::NONE
             .fill(FileManagerLight::BG)
