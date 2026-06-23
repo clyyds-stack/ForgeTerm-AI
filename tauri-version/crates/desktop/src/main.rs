@@ -503,22 +503,30 @@ impl App {
                         for (index, server) in servers {
                             let selected = self.backend.selected_server == Some(index);
                             let row_width = ui.available_width().max(1.0);
-                            let (row_rect, response) = ui.allocate_exact_size(Vec2::new(row_width, 48.0), Sense::click());
+                            let (row_rect, _) = ui.allocate_exact_size(Vec2::new(row_width, 48.0), Sense::hover());
+                            let content_rect = row_rect.shrink2(Vec2::new(10.0, 5.0));
+                            let actions_width = 78.0;
+                            let info_rect = Rect::from_min_max(content_rect.min, egui::pos2(content_rect.max.x - actions_width, content_rect.max.y));
+                            let actions_rect = Rect::from_min_max(egui::pos2(content_rect.max.x - actions_width, content_rect.min.y), content_rect.max);
+                            let info_response = ui.interact(
+                                info_rect,
+                                ui.id().with(("server_row_info", index)),
+                                Sense::click(),
+                            );
+                            let row_hovered = info_response.hovered()
+                                || ui.rect_contains_pointer(actions_rect)
+                                || ui.rect_contains_pointer(row_rect);
                             ui.painter().rect_filled(
                                 row_rect,
                                 4.0,
                                 if selected { Color32::from_rgb(20, 27, 40) }
-                                else if response.hovered() { Color32::from_rgb(18, 24, 36) }
+                                else if row_hovered { Color32::from_rgb(18, 24, 36) }
                                 else { Color32::TRANSPARENT },
                             );
                             if selected {
                                 let accent_rect = Rect::from_min_size(row_rect.min, Vec2::new(2.0, row_rect.height()));
                                 ui.painter().rect_filled(accent_rect, 1.0, TokyoNight::BLUE);
                             }
-                            let content_rect = row_rect.shrink2(Vec2::new(10.0, 5.0));
-                            let actions_width = 78.0;
-                            let info_rect = Rect::from_min_max(content_rect.min, egui::pos2(content_rect.max.x - actions_width, content_rect.max.y));
-                            let actions_rect = Rect::from_min_max(egui::pos2(content_rect.max.x - actions_width, content_rect.min.y), content_rect.max);
 
                             ui.allocate_new_ui(UiBuilder::new().max_rect(info_rect), |ui| {
                                 ui.vertical(|ui| {
@@ -547,7 +555,7 @@ impl App {
                                     }
                                 });
                             });
-                            if response.clicked() {
+                            if info_response.clicked() {
                                 let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
                                 self.backend.select_server_page(index, connected);
                             }
