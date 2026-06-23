@@ -278,6 +278,7 @@ impl TerminalPanel {
     fn handle_terminal_input(&mut self, ctx: &egui::Context) {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             self.submit_line();
+            return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace)) {
             self.input_buffer.pop();
