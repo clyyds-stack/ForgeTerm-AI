@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/desktop", "crates/ai-engine"]
+resolver = "2"
