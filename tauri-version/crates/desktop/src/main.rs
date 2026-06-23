@@ -1201,6 +1201,10 @@ impl App {
                         self.backend.fetch_available_models();
                     }
                 });
+                if let Some(error) = self.backend.model_picker_error.as_deref() {
+                    ui.add_space(3.0);
+                    ui.label(RichText::new(error).size(11.0).color(TokyoNight::RED));
+                }
                 form_label(ui, "API Key");
                 dark_text_input(ui, &mut self.backend.ai_key_input, 424.0, true);
                 ui.add_space(12.0);
@@ -1220,16 +1224,12 @@ impl App {
 
     fn render_model_picker(&mut self, ui: &mut Ui) {
         let popup_id = ui.make_persistent_id("model_picker_popup");
-        let has_error = self.backend.model_picker_error.is_some();
-        let display_model = if let Some(error) = self.backend.model_picker_error.as_deref() {
-            error
-        } else if self.backend.available_models.is_empty() {
+        let display_model = if self.backend.available_models.is_empty() {
             "请先获取模型"
         } else {
             &self.backend.ai_config.model
         };
-        let text_color = if has_error { TokyoNight::RED } else { TokyoNight::FG_STRONG };
-        let response = dark_dropdown_button_colored(ui, display_model, 326.0, text_color);
+        let response = dark_dropdown_button_colored(ui, display_model, 326.0, TokyoNight::FG_STRONG);
         if response.clicked() && !self.backend.available_models.is_empty() {
             ui.memory_mut(|memory| memory.toggle_popup(popup_id));
         }
