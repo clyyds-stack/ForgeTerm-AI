@@ -165,6 +165,13 @@ impl App {
         let Some(server_index) = self.backend.selected_server else {
             return;
         };
+        if !self
+            .terminal_for_server(server_index)
+            .is_some_and(|terminal| terminal.connected)
+        {
+            self.backend.status_message = "\u{8bf7}\u{5148}\u{8fde}\u{63a5}\u{5f53}\u{524d}\u{4f1a}\u{8bdd}".to_string();
+            return;
+        }
         let Some(server) = self.backend.servers.get(server_index).cloned() else {
             return;
         };
