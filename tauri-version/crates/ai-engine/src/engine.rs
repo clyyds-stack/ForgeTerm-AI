@@ -124,7 +124,36 @@ impl AiEngine {
                 Some("json_object"),
             )
             .await?;
-        parse_command_suggestion(&response)
+        match parse_command_suggestion(&response) {
+            Ok(suggestion) => Ok(suggestion),
+            Err(first_error) => {
+                let retry_messages = vec![
+                    ChatMessage {
+                        role: "system".to_string(),
+                        content: crate::prompts::COMMAND_SUGGESTION_SYSTEM_PROMPT.to_string(),
+                    },
+                    ChatMessage {
+                        role: "user".to_string(),
+                        content: serde_json::json!({
+                            "query": user_request,
+                            "recentTerminalOutput": clipped_output,
+                            "previousInvalidResponse": response,
+                            "fix": "Return only one valid JSON object with string fields command and explanation. No Markdown. No prose."
+                        })
+                        .to_string(),
+                    },
+                ];
+                let retry_response = provider
+                    .chat(
+                        &retry_messages,
+                        0.0,
+                        Some(180),
+                        Some("json_object"),
+                    )
+                    .await?;
+                parse_command_suggestion(&retry_response).map_err(|_| first_error)
+            }
+        }
     }
 
     pub async fn suggest_command_stream(

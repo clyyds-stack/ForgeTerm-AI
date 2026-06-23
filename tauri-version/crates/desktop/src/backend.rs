@@ -1118,7 +1118,7 @@ impl DesktopBackend {
                 let message = if error.contains("AI 未按要求返回命令 JSON")
                     || error.contains("AI response did not contain JSON")
                 {
-                    "AI 没按要求返回命令格式，请重试。".to_string()
+                    "AI 没按要求返回可执行命令，请换个更明确的中文描述再试。".to_string()
                 } else {
                     format!("操作失败：{error}")
                 };
