@@ -263,16 +263,39 @@ impl TerminalPanel {
             paint_terminal_caret(ui, caret);
         }
         if response.has_focus() {
-            if ctx.input_mut(|input| input.consume_key(Modifiers::CTRL.plus(Modifiers::SHIFT), Key::C)) {
-                let text = self.selected_text().unwrap_or_else(|| self.visible_text());
-                if !text.is_empty() {
-                    ctx.copy_text(text);
-                }
+            if self.copy_terminal_selection(ctx) {
+                ctx.request_repaint_after(Duration::from_millis(250));
+                return self.submitted_line.take();
             }
             self.handle_terminal_input(ctx);
             ctx.request_repaint_after(Duration::from_millis(250));
         }
         self.submitted_line.take()
+    }
+
+    fn copy_terminal_selection(&self, ctx: &egui::Context) -> bool {
+        let should_copy = ctx.input(|input| {
+            let shortcut = input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        key: Key::C,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.ctrl && modifiers.shift
+                )
+            });
+            shortcut || input.events.iter().any(|event| matches!(event, egui::Event::Copy))
+        });
+        if !should_copy {
+            return false;
+        }
+        let text = self.selected_text().unwrap_or_else(|| self.visible_text());
+        if !text.is_empty() {
+            ctx.copy_text(text);
+        }
+        true
     }
 
     fn handle_terminal_input(&mut self, ctx: &egui::Context) {

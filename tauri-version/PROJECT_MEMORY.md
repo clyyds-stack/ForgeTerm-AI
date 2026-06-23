@@ -444,6 +444,8 @@ The current-server status card must not overlap the bottom action area. When rea
 
 终端复制规则：终端是自绘界面，但必须支持鼠标拖拽选择文本并高亮选区。`Ctrl+Shift+C` 复制选中文本；没有选区时复制当前可见终端内容。普通 `Ctrl+C` 仍发送远程中断，不用于复制。
 
+补充：终端复制快捷键不要只依赖 `consume_key(CTRL+SHIFT, C)`，需要直接识别 `egui::Event::Key { key: C, modifiers.ctrl && modifiers.shift }` 和 `egui::Event::Copy`。复制触发后必须跳过普通输入处理，避免落入 `Ctrl+C` 远程中断逻辑。
+
 终端输入规则：按 Enter 提交命令后必须立刻结束本帧输入处理，不能继续处理同一帧的其它输入事件，避免远程收到额外空回车导致命令执行后多出现一行提示符。
 
 服务器列表交互规则：左侧服务器行必须单击就切换页面，不能需要双击。服务器行的信息区域负责切换，右侧连接/删除/编辑按钮只处理各自动作，避免整行点击响应和按钮响应叠在一起导致第一次点击被焦点或子控件吃掉。
