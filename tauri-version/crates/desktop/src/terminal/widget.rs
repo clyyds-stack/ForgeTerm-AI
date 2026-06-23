@@ -29,6 +29,12 @@ pub struct TerminalPanel {
     selection_focus: Option<GridPoint>,
 }
 
+pub struct TerminalRenderResult {
+    pub submitted_line: Option<String>,
+    pub selected_text: Option<String>,
+    pub response: egui::Response,
+}
+
 impl Default for TerminalPanel {
     fn default() -> Self {
         let parser = Parser::new(24, 80, 0);
@@ -106,7 +112,7 @@ impl TerminalPanel {
         }
     }
 
-    pub fn render_terminal(&mut self, ui: &mut Ui, ctx: &egui::Context) -> Option<String> {
+    pub fn render_terminal(&mut self, ui: &mut Ui, ctx: &egui::Context) -> TerminalRenderResult {
         let _ = self.poll_events(ctx);
 
         let font_id = FontId::new(13.0, egui::FontFamily::Proportional);
@@ -287,12 +293,20 @@ impl TerminalPanel {
             });
             if self.copy_terminal_selection(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(250));
-                return self.submitted_line.take();
+                return TerminalRenderResult {
+                    submitted_line: self.submitted_line.take(),
+                    selected_text: self.selected_text(),
+                    response,
+                };
             }
             self.handle_terminal_input(ctx);
             ctx.request_repaint_after(Duration::from_millis(250));
         }
-        self.submitted_line.take()
+        TerminalRenderResult {
+            submitted_line: self.submitted_line.take(),
+            selected_text: self.selected_text(),
+            response,
+        }
     }
 
     fn copy_terminal_selection(&self, ctx: &egui::Context) -> bool {
@@ -388,7 +402,7 @@ impl TerminalPanel {
             && point_index(GridPoint { row, col }) <= point_index(end)
     }
 
-    fn selected_text(&self) -> Option<String> {
+    pub fn selected_text(&self) -> Option<String> {
         let anchor = self.selection_anchor?;
         let focus = self.selection_focus?;
         if anchor == focus {

@@ -670,7 +670,20 @@ impl App {
                         let mut submitted = None;
                         if let Some(index) = selected {
                             if let Some(terminal) = self.terminal_for_server_mut(index) {
-                                submitted = terminal.render_terminal(ui, ctx);
+                                let result = terminal.render_terminal(ui, ctx);
+                                submitted = result.submitted_line;
+                                let explain_text = result.selected_text.clone();
+                                result.response.context_menu(|ui| {
+                                    if ui.button("解释").clicked() {
+                                        if let Some(text) = explain_text.clone() {
+                                            self.backend.start_ai_explanation(text);
+                                        } else {
+                                            self.backend.status_message =
+                                                "请先选择要解释的终端文本".to_string();
+                                        }
+                                        ui.close_menu();
+                                    }
+                                });
                             }
                         }
                         if let Some(input) = submitted {
@@ -1360,6 +1373,54 @@ impl App {
             });
     }
 
+    fn render_ai_explanation_dialog(&mut self, ctx: &Context) {
+        if !self.backend.show_ai_explanation_dialog {
+            return;
+        }
+        let Some(explanation) = self.backend.ai_explanation.clone() else {
+            self.backend.show_ai_explanation_dialog = false;
+            return;
+        };
+        let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(620.0, 430.0));
+        egui::Window::new("ai_explanation_dialog")
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(Vec2::new(620.0, 430.0))
+            .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(20)))
+            .show(ctx, |ui| {
+                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 580.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("AI 解释").size(15.0).color(TokyoNight::FG_STRONG).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.show_ai_explanation_dialog = false;
+                        }
+                    });
+                });
+                soft_separator(ui);
+                ui.add_space(8.0);
+                ScrollArea::vertical()
+                    .id_salt("ai_explanation_scroll")
+                    .auto_shrink([false, false])
+                    .max_height(300.0)
+                    .show(ui, |ui| {
+                        info_block(ui, "解释", &explanation.analysis, TokyoNight::LINE, TokyoNight::SURFACE1);
+                        if !explanation.recovery.trim().is_empty() {
+                            ui.add_space(8.0);
+                            info_block(ui, "建议", &explanation.recovery, TokyoNight::BLUE, TokyoNight::SURFACE1);
+                        }
+                    });
+                ui.add_space(12.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if primary_button(ui, "确定").clicked() {
+                        self.backend.show_ai_explanation_dialog = false;
+                    }
+                });
+            });
+    }
+
     fn render_error_dialog(&mut self, ctx: &Context) {
         let Some(message) = self.backend.error_dialog.clone() else {
             return;
@@ -1412,6 +1473,9 @@ impl eframe::App for App {
         if self.backend.poll_ai_events() {
             ctx.request_repaint();
         }
+        if self.backend.poll_ai_explanation_events() {
+            ctx.request_repaint();
+        }
         self.backend.poll_server_status();
         self.render_title_bar(ctx);
         self.render_status_bar(ctx);
@@ -1420,6 +1484,7 @@ impl eframe::App for App {
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
         self.render_command_dialog(ctx);
+        self.render_ai_explanation_dialog(ctx);
         self.render_error_dialog(ctx);
     }
 }

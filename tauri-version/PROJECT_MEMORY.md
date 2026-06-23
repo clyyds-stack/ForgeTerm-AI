@@ -487,3 +487,5 @@ The current-server status card must not overlap the bottom action area. When rea
 `ServerWorkspace` 的核心不变量已有单元测试覆盖：删除最后一个会话必须留下一个空的未连接会话，删除选中会话后选中索引必须仍有效，非法会话选择必须被忽略，清理文件工作区不能影响终端会话。后续修改会话或文件工作区时至少运行 `cargo test -p ai-operations-assistant-desktop workspace::tests`。
 
 终端发送命令给远端交互式 PTY 时只能使用单个回车 `\r`，不要发送 `\r\n`。远端 shell 会把 `\r\n` 当成两次 Enter，导致执行命令后多出现一个空命令提示符，例如两个 `root@...#`。该行为由 `terminal::widget::tests::send_command_sends_single_pty_enter` 覆盖。
+
+终端选中文本后，右键菜单必须提供 `解释` 操作。点击后使用已配置的 AI 对当前选中文本做中文解释，并在居中深色弹窗中展示结果；不生成命令、不执行命令。未配置 AI/API Key 时直接弹窗报错，不能显示假解释或把选中文本当本地命令执行。

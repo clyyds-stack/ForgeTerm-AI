@@ -1,7 +1,9 @@
 use ai_engine::config::{AiEngineConfig, ProviderConfig};
 use ai_engine::engine::AiEngine;
 use ai_engine::fetch_model_ids;
-use ai_engine::models::{CommandSuggestionData, TerminalAgentContext};
+use ai_engine::models::{
+    AiResponse, AiStreamEvent, CommandSuggestionData, OutputAnalysisData, TerminalAgentContext,
+};
 use ai_engine::store::AiStore;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -160,9 +162,12 @@ pub struct DesktopBackend {
     pub pending_suggestion: Option<CommandSuggestionData>,
     pub editable_command: String,
     pub show_command_dialog: bool,
+    pub show_ai_explanation_dialog: bool,
+    pub ai_explanation: Option<OutputAnalysisData>,
     pub error_dialog: Option<String>,
     pub status_message: String,
     ai_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
+    ai_explanation_rx: Option<mpsc::Receiver<Result<OutputAnalysisData, String>>>,
     model_list_rx: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
     last_model_fetch_base_url: Option<String>,
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
@@ -208,9 +213,12 @@ impl DesktopBackend {
             pending_suggestion: None,
             editable_command: String::new(),
             show_command_dialog: false,
+            show_ai_explanation_dialog: false,
+            ai_explanation: None,
             error_dialog: None,
             status_message,
             ai_rx: None,
+            ai_explanation_rx: None,
             model_list_rx: None,
             last_model_fetch_base_url: None,
             status_rx: None,
@@ -575,6 +583,7 @@ impl DesktopBackend {
         self.show_tunnel_dialog = false;
         self.show_ai_settings = false;
         self.show_command_dialog = false;
+        self.show_ai_explanation_dialog = false;
         self.error_dialog = None;
     }
 
@@ -1040,6 +1049,35 @@ impl DesktopBackend {
         true
     }
 
+    pub fn poll_ai_explanation_events(&mut self) -> bool {
+        let mut finished = None;
+        if let Some(rx) = &self.ai_explanation_rx {
+            if let Ok(result) = rx.try_recv() {
+                finished = Some(result);
+            }
+        }
+
+        let Some(result) = finished else {
+            return false;
+        };
+
+        self.ai_busy = false;
+        self.ai_explanation_rx = None;
+        match result {
+            Ok(explanation) => {
+                self.ai_explanation = Some(explanation);
+                self.close_popups();
+                self.show_ai_explanation_dialog = true;
+                self.status_message = "AI 解释完成".to_string();
+            }
+            Err(error) => {
+                self.error_dialog = Some(format!("AI 解释失败：{error}"));
+                self.status_message = format!("AI 解释失败：{error}");
+            }
+        }
+        true
+    }
+
     pub fn cancel_pending_command(&mut self) {
         self.show_command_dialog = false;
         self.pending_suggestion = None;
@@ -1360,6 +1398,92 @@ impl DesktopBackend {
                         .suggest_command(&request, &context)
                         .await
                         .map_err(|error| error.to_string())
+                }),
+                Err(error) => Err(format!("AI 运行时失败：{error}")),
+            };
+            let _ = tx.send(result);
+        });
+    }
+
+    pub fn start_ai_explanation(&mut self, selected_text: String) {
+        let selected_text = selected_text.trim().to_string();
+        if selected_text.is_empty() {
+            self.status_message = "请先选择要解释的终端文本".to_string();
+            return;
+        }
+        if self.ai_busy {
+            self.status_message = "AI 正在处理".to_string();
+            return;
+        }
+        let store = AiStore::new(app_data_dir());
+        let config = self.ai_config.clone();
+        let api_key = match store.decrypt_config_api_key(&config) {
+            Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
+            Ok(_) => {
+                self.ai_configured = false;
+                self.close_popups();
+                self.error_dialog = Some("请先配置 AI 后再解释终端内容。".to_string());
+                self.status_message = "请先配置 AI".to_string();
+                return;
+            }
+            Err(error) => {
+                self.close_popups();
+                self.error_dialog = Some(format!("AI 配置读取失败：{error}"));
+                self.status_message = "AI 配置读取失败".to_string();
+                return;
+            }
+        };
+
+        let (tx, rx) = mpsc::channel();
+        self.ai_explanation_rx = Some(rx);
+        self.ai_busy = true;
+        self.active_ai_model = config.model.clone();
+        self.ai_explanation = None;
+        self.show_ai_explanation_dialog = false;
+        self.status_message = "AI 正在解释选中文本".to_string();
+
+        thread::spawn(move || {
+            let result = match tokio::runtime::Runtime::new() {
+                Ok(runtime) => runtime.block_on(async move {
+                    let engine = AiEngine::new(
+                        AiEngineConfig {
+                            provider: config,
+                            behavior: Default::default(),
+                        },
+                        Some(api_key),
+                    );
+                    let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel();
+                    engine
+                        .analyze_output_stream(&selected_text, event_tx)
+                        .await
+                        .map_err(|error| error.to_string())?;
+
+                    let mut analysis = String::new();
+                    let mut final_data = None;
+                    while let Ok(event) = event_rx.try_recv() {
+                        match event {
+                            AiStreamEvent::StreamChunk { delta } => analysis.push_str(&delta),
+                            AiStreamEvent::Complete {
+                                response: AiResponse::OutputAnalysis(data),
+                            } => final_data = Some(data),
+                            AiStreamEvent::Error { message, .. } => return Err(message),
+                            _ => {}
+                        }
+                    }
+
+                    if let Some(data) = final_data {
+                        Ok(data)
+                    } else if !analysis.trim().is_empty() {
+                        Ok(OutputAnalysisData {
+                            analysis,
+                            recovery: String::new(),
+                            error_detected: false,
+                            error_cue: None,
+                            risk_indicators: Vec::new(),
+                        })
+                    } else {
+                        Err("AI 未返回解释内容".to_string())
+                    }
                 }),
                 Err(error) => Err(format!("AI 运行时失败：{error}")),
             };
