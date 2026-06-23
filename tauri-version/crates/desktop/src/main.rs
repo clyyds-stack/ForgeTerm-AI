@@ -937,7 +937,7 @@ impl App {
         };
 
         let bounds = ui.max_rect();
-        let width = 430.0_f32.min((bounds.width() - 24.0).max(280.0));
+        let width = 460.0_f32.min((bounds.width() - 24.0).max(320.0));
         let height = 144.0_f32.min((bounds.height() - 8.0).max(132.0));
         let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.allocate_rect(rect, Sense::hover());
@@ -1009,28 +1009,44 @@ impl App {
         );
         ui.allocate_new_ui(UiBuilder::new().max_rect(button_rect), |ui| {
             ui.set_clip_rect(button_rect);
-            ui.horizontal(|ui| {
-                ui.add_space((button_rect.width() - 134.0).max(0.0));
-                if secondary_button(ui, "取消").clicked() {
-                    self.backend.cancel_pending_command();
-                }
-                ui.add_space(6.0);
-                if primary_button(ui, "执行").clicked() {
-                    let command = self.backend.editable_command.trim().to_string();
-                    if command.is_empty() {
-                        self.backend.status_message = "命令为空".to_string();
-                    } else if let Some(terminal) = self.current_terminal() {
-                        if terminal.connected {
-                            terminal.send_command(&command);
-                            self.backend.status_message = "命令已发送".to_string();
-                            self.backend.show_command_dialog = false;
-                            self.backend.pending_suggestion = None;
-                        } else {
-                            self.backend.status_message = "未连接".to_string();
-                        }
+            let button_size = Vec2::new(64.0, 28.0);
+            let button_gap = 18.0;
+            let execute_rect = Rect::from_min_size(
+                egui::pos2(button_rect.max.x - button_size.x, button_rect.min.y),
+                button_size,
+            );
+            let cancel_rect = Rect::from_min_size(
+                egui::pos2(execute_rect.min.x - button_gap - button_size.x, button_rect.min.y),
+                button_size,
+            );
+            if ui.put(
+                cancel_rect,
+                Button::new(RichText::new("取消").size(12.0).color(TokyoNight::COMMENT))
+                    .fill(TokyoNight::SURFACE2)
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE)),
+            ).clicked() {
+                self.backend.cancel_pending_command();
+            }
+            if ui.put(
+                execute_rect,
+                Button::new(RichText::new("执行").size(12.0).color(TokyoNight::FG_STRONG))
+                    .fill(Color32::from_rgb(35, 70, 120))
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(72, 112, 170))),
+            ).clicked() {
+                let command = self.backend.editable_command.trim().to_string();
+                if command.is_empty() {
+                    self.backend.status_message = "命令为空".to_string();
+                } else if let Some(terminal) = self.current_terminal() {
+                    if terminal.connected {
+                        terminal.send_command(&command);
+                        self.backend.status_message = "命令已发送".to_string();
+                        self.backend.show_command_dialog = false;
+                        self.backend.pending_suggestion = None;
+                    } else {
+                        self.backend.status_message = "未连接".to_string();
                     }
                 }
-            });
+            }
         });
     }
 
