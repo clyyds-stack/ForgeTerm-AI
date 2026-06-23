@@ -264,6 +264,10 @@ AI 设置弹窗打开时必须把已保存的 API Key 解密后填回 `API Key` 
 
 错误/失败提示弹窗必须和 AI 设置、隧道弹窗保持同一套紧凑深色浮层风格：无系统标题栏、4px 圆角、14px 内边距、低对比细边框、小号标题、标题右侧关闭按钮、底部右对齐确认按钮。不要使用大面积高亮卡片、过宽弹窗或系统 MessageBox 风格。
 
+## 2026-06-24 ServerWorkspace 架构方向
+
+已确认后续最值得优先优化的架构问题是把“每台服务器的一整页状态”加深为 `ServerWorkspace` 模块。服务器页面状态包括该服务器的终端会话列表、当前会话、连接状态、服务器指标、文件管理状态、SFTP worker/cache 和传输进度。文件管理状态跟随服务器 workspace，而不是跟随单个终端 session。后续重构按 `SERVER_WORKSPACE_REFACTOR_PLAN.md` 拆小提交执行；不要继续让 `App.terminal_pages`、`App.selected_terminal_sessions`、`DesktopBackend.file_manager`、`DesktopBackend.file_cache`、`DesktopBackend.sftp_worker`、`DesktopBackend.server_metrics` 长期分散维护同一个服务器页面概念。
+
 每次完成较大改动后，至少运行：
 
 ```bash
