@@ -206,6 +206,9 @@ fn compact_ai_text(text: &str) -> String {
         if line.is_empty() {
             continue;
         }
+        let Some(line) = trim_ai_meta_advice(&line) else {
+            continue;
+        };
         if line.starts_with("建议") && !line.starts_with("建议：") {
             continue;
         }
@@ -221,6 +224,51 @@ fn compact_ai_text(text: &str) -> String {
         result.push_str("...");
     }
     result
+}
+
+fn trim_ai_meta_advice(line: &str) -> Option<String> {
+    let has_advice = line.contains("建议");
+    let no_advice_needed = ["不需要", "无需", "不用", "不必"]
+        .iter()
+        .any(|word| line.contains(word));
+    if !has_advice || !no_advice_needed {
+        return Some(line.to_string());
+    }
+
+    if ["因此", "所以", "故", "不需要", "无需", "不用", "不必"]
+        .iter()
+        .any(|prefix| line.starts_with(prefix))
+    {
+        return None;
+    }
+
+    let cut_at = [
+        "因此不需要",
+        "所以不需要",
+        "因此无需",
+        "所以无需",
+        "不需要添加建议",
+        "无需添加建议",
+        "不用添加建议",
+        "不必添加建议",
+        "不需要建议",
+        "无需建议",
+        "不用建议",
+        "不必建议",
+    ]
+    .iter()
+    .filter_map(|marker| line.find(marker))
+    .min();
+
+    let Some(index) = cut_at else {
+        return None;
+    };
+    let trimmed = line[..index]
+        .trim()
+        .trim_end_matches(['，', ',', '。', '.', '；', ';', '：', ':'])
+        .trim()
+        .to_string();
+    (!trimmed.is_empty()).then_some(trimmed)
 }
 
 pub struct DesktopBackend {
@@ -1949,6 +1997,13 @@ mod tests {
             compact_ai_text(text),
             "这是错误日志，服务启动失败。\n建议：检查端口是否被占用。"
         );
+    }
+
+    #[test]
+    fn compact_ai_text_removes_no_advice_meta_sentence() {
+        let text = "这段输出表示目录列表读取成功，因此不需要添加建议。\n无需建议。";
+
+        assert_eq!(compact_ai_text(text), "这段输出表示目录列表读取成功");
     }
 }
 
