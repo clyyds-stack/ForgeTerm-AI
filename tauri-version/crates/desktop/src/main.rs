@@ -3286,9 +3286,22 @@ fn main() -> Result<(), eframe::Error> {
 }
 
 fn centered_window_position(window_size: [f32; 2]) -> [f32; 2] {
-    const DEFAULT_SCREEN_SIZE: [f32; 2] = [1920.0, 1080.0];
+    let screen_size = primary_screen_size();
     [
-        ((DEFAULT_SCREEN_SIZE[0] - window_size[0]) * 0.5).max(0.0),
-        ((DEFAULT_SCREEN_SIZE[1] - window_size[1]) * 0.5).max(0.0),
+        ((screen_size[0] - window_size[0]) * 0.5).max(0.0),
+        ((screen_size[1] - window_size[1]) * 0.5).max(0.0),
     ]
+}
+
+#[cfg(windows)]
+fn primary_screen_size() -> [f32; 2] {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    let width = unsafe { GetSystemMetrics(SM_CXSCREEN) }.max(1) as f32;
+    let height = unsafe { GetSystemMetrics(SM_CYSCREEN) }.max(1) as f32;
+    [width, height]
+}
+
+#[cfg(not(windows))]
+fn primary_screen_size() -> [f32; 2] {
+    [1920.0, 1080.0]
 }
