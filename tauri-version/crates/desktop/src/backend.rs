@@ -671,7 +671,7 @@ impl DesktopBackend {
             .current_file_state()
             .and_then(|state| state.selected_entry.clone())
         else {
-            self.status_message = "????????".to_string();
+            self.status_message = "请先选择文件".to_string();
             return;
         };
         self.delete_remote_entry(entry);
@@ -719,7 +719,7 @@ impl DesktopBackend {
                 finished_at: None,
             });
         }
-        self.status_message = "?????? SFTP ???...".to_string();
+        self.status_message = "正在上传".to_string();
         thread::Builder::new()
             .name("remote-file-upload".to_string())
             .spawn(move || {
@@ -739,11 +739,11 @@ impl DesktopBackend {
             .current_file_state()
             .and_then(|state| state.selected_entry.clone())
         else {
-            self.status_message = "??????????????????".to_string();
+            self.status_message = "请先选择文件".to_string();
             return;
         };
         if entry.is_dir {
-            self.status_message = "?????????????????????".to_string();
+            self.status_message = "暂不支持下载目录".to_string();
             return;
         }
         let Some(server_index) = self.selected_server else {
@@ -769,7 +769,7 @@ impl DesktopBackend {
                 finished_at: None,
             });
         }
-        self.status_message = "?????? SFTP ???...".to_string();
+        self.status_message = "正在下载".to_string();
         thread::Builder::new()
             .name("remote-file-download".to_string())
             .spawn(move || {
@@ -966,7 +966,7 @@ impl DesktopBackend {
         match rx.try_recv() {
             Ok(Ok(listing)) => {
                 apply_listing_to_files(files, listing);
-                self.status_message = "????????".to_string();
+                self.status_message = "目录已刷新".to_string();
             }
             Ok(Err(error)) => {
                 files.state.loading = false;
@@ -977,7 +977,7 @@ impl DesktopBackend {
             Err(mpsc::TryRecvError::Disconnected) => {
                 files.state.loading = false;
                 files.pending_list = None;
-                self.status_message = "????????".to_string();
+                self.status_message = "目录刷新失败".to_string();
             }
         }
     }
@@ -1038,7 +1038,7 @@ impl DesktopBackend {
                     progress.failed = false;
                     progress.finished_at = Some(Instant::now());
                 }
-                self.status_message = "SFTP ??????".to_string();
+                self.status_message = "SFTP 传输完成".to_string();
             }
             Err(error) => {
                 files.state.loading = false;
@@ -1296,11 +1296,11 @@ impl DesktopBackend {
 
     pub fn refresh_files(&mut self, path: impl Into<String>) {
         let Some(server_index) = self.selected_server else {
-            self.status_message = "???????".to_string();
+            self.status_message = "请先选择服务器".to_string();
             return;
         };
         if server_index >= self.workspaces.len() {
-            self.status_message = "????????".to_string();
+            self.status_message = "请选择有效服务器".to_string();
             return;
         }
         let path = path.into();
@@ -1316,7 +1316,7 @@ impl DesktopBackend {
             return;
         }
         let Some(worker) = self.ensure_sftp_worker_for(server_index) else {
-            self.status_message = "????????".to_string();
+            self.status_message = "请先连接服务器".to_string();
             return;
         };
         let (tx, rx) = mpsc::channel();
@@ -1324,7 +1324,7 @@ impl DesktopBackend {
             files.pending_list = Some(rx);
             files.state.loading = true;
         }
-        self.status_message = "??????...".to_string();
+        self.status_message = "正在刷新".to_string();
         if worker
             .send(SftpWorkerRequest::List { path, reply: tx })
             .is_err()
@@ -1335,7 +1335,7 @@ impl DesktopBackend {
                 }
                 files.state.loading = false;
             }
-            self.status_message = "SFTP ??????".to_string();
+            self.status_message = "SFTP 刷新失败".to_string();
         }
     }
 

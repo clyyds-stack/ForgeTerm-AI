@@ -354,7 +354,7 @@ async fn list_directory_with_sftp(
     let read_dir = sftp
         .read_dir(path.clone())
         .await
-        .map_err(|error| format!("SFTP ??????: {error}"))?;
+        .map_err(|error| format!("SFTP 读取目录失败：{error}"))?;
 
     let mut entries = Vec::new();
     for entry in read_dir {

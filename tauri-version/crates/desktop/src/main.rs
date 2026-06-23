@@ -1200,11 +1200,11 @@ impl App {
                                     }
                                     response.context_menu(|ui| {
                                         file_context_menu(ui, |ui| {
-                                            if file_context_menu_row(ui, "???").clicked() {
+                                            if file_context_menu_row(ui, "重命名").clicked() {
                                                 self.backend.begin_rename_remote_entry(menu_entry.clone());
                                                 ui.close_menu();
                                             }
-                                            if file_context_menu_row(ui, "??").clicked() {
+                                            if file_context_menu_row(ui, "删除").clicked() {
                                                 self.backend.delete_remote_entry(menu_entry.clone());
                                                 ui.close_menu();
                                             }
