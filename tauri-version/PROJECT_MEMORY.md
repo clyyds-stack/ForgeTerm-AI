@@ -470,7 +470,7 @@ The current-server status card must not overlap the bottom action area. When rea
 
 终端输入规则：按 Enter 提交命令后必须立刻结束本帧输入处理，不能继续处理同一帧的其它输入事件，避免远程收到额外空回车导致命令执行后多出现一行提示符。
 
-终端中文输入规则：终端是自绘输入控件，获得焦点时必须设置 `PlatformOutput.ime`，把 IME 候选框定位到终端光标位置，并处理 `egui::Event::Ime(ImeEvent::Commit(text))` 写入输入缓冲；只处理 Commit，不把 Preedit 当作正式输入，避免候选文字重复。
+终端中文输入规则：不要再做自绘输入控件。终端屏幕可以继续自绘，但命令输入必须使用真实 `egui::TextEdit` 文本控件承载，让系统光标、中文 IME、候选框、Ctrl+A、光标移动、撤销/重做等能力由成熟控件处理。不要回退到手动画输入文字、手动画光标、手动设置 `PlatformOutput.ime` 或手动消费 `ImeEvent::Commit` 的方案。
 
 服务器列表交互规则：左侧服务器行必须单击就切换页面，不能需要双击。服务器行的信息区域负责切换，右侧连接/删除/编辑按钮只处理各自动作，避免整行点击响应和按钮响应叠在一起导致第一次点击被焦点或子控件吃掉。
 

@@ -1,5 +1,5 @@
 use super::ssh::{SshEvent, SshInput, SshSession};
-use egui::{Color32, FontId, Key, Modifiers, Pos2, Rect, Sense, Ui, Vec2};
+use egui::{Color32, FontId, Key, Modifiers, Pos2, Rect, Sense, TextEdit, Ui, Vec2};
 use std::sync::mpsc;
 use std::time::Duration;
 use vt100::Parser;
@@ -233,69 +233,37 @@ impl TerminalPanel {
             }
         }
 
-        let show_caret = response.has_focus()
-            && (ctx.input(|input| input.time * 2.0) as i64).rem_euclid(2) == 0;
-
-        if self.connected && !screen.hide_cursor() {
+        let input_origin = if self.connected && !screen.hide_cursor() {
             let (cursor_row, cursor_col) = screen.cursor_position();
-            let cursor_rect = Rect::from_min_size(
-                Pos2::new(
-                    origin.x + cursor_col as f32 * cell_width,
-                    origin.y + cursor_row as f32 * cell_height,
-                ),
-                Vec2::new(cell_width, cell_height),
-            );
-            if self.input_buffer.is_empty() {
-                if show_caret {
-                    paint_terminal_caret(ui, cursor_rect);
-                }
-            } else {
-                ui.painter().text(
-                    cursor_rect.min,
-                    egui::Align2::LEFT_TOP,
-                    &self.input_buffer,
-                    font_id.clone(),
-                    Color32::from_rgb(201, 209, 217),
-                );
-                let input_cols = terminal_display_width(&self.input_buffer) as f32;
-                let cursor_x = cursor_rect.min.x + input_cols * cell_width;
-                let cursor_after_input = Rect::from_min_size(
-                    Pos2::new(cursor_x, cursor_rect.min.y),
-                    Vec2::new(cell_width, cell_height),
-                );
-                if show_caret {
-                    paint_terminal_caret(ui, cursor_after_input);
-                }
-            }
+            Pos2::new(
+                origin.x + cursor_col as f32 * cell_width,
+                origin.y + cursor_row as f32 * cell_height,
+            )
+        } else {
+            origin
+        };
+        let input_width = (terminal_rect.max.x - input_origin.x - padding.x).max(160.0);
+        let input_rect = Rect::from_min_size(
+            input_origin,
+            Vec2::new(input_width, cell_height + 3.0),
+        );
+        let input_id = ui.id().with("terminal_text_input");
+        let mut input_response = None;
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(input_rect), |ui| {
+            let edit = TextEdit::singleline(&mut self.input_buffer)
+                .id(input_id)
+                .font(font_id.clone())
+                .text_color(Color32::from_rgb(201, 209, 217))
+                .desired_width(input_width)
+                .frame(false)
+                .clip_text(false);
+            input_response = Some(ui.add_sized(Vec2::new(input_width, cell_height + 3.0), edit));
+        });
+        let input_response = input_response.expect("terminal input response should exist");
+        if response.clicked() {
+            input_response.request_focus();
         }
-
-        if show_caret && response.has_focus() && !self.connected && self.input_buffer.is_empty() {
-            let caret = Rect::from_min_size(origin, Vec2::new(cell_width, cell_height));
-            paint_terminal_caret(ui, caret);
-        }
-        if response.has_focus() {
-            let ime_rect = terminal_ime_rect(
-                terminal_rect,
-                origin,
-                cell_width,
-                cell_height,
-                if self.connected && !screen.hide_cursor() {
-                    Some(screen.cursor_position())
-                } else {
-                    None
-                },
-                &self.input_buffer,
-            );
-            let to_global = ui
-                .ctx()
-                .layer_transform_to_global(ui.layer_id())
-                .unwrap_or_default();
-            ctx.output_mut(|output| {
-                output.ime = Some(egui::output::IMEOutput {
-                    rect: to_global * terminal_rect,
-                    cursor_rect: to_global * ime_rect,
-                });
-            });
+        if input_response.has_focus() || response.has_focus() {
             if self.copy_terminal_selection(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(250));
                 return TerminalRenderResult {
@@ -304,7 +272,7 @@ impl TerminalPanel {
                     response,
                 };
             }
-            self.handle_terminal_input(ctx);
+            self.handle_terminal_shortcuts(ctx);
             ctx.request_repaint_after(Duration::from_millis(250));
         }
         TerminalRenderResult {
@@ -339,13 +307,10 @@ impl TerminalPanel {
         true
     }
 
-    fn handle_terminal_input(&mut self, ctx: &egui::Context) {
+    fn handle_terminal_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             self.submit_line();
             return;
-        }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace)) {
-            self.input_buffer.pop();
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::L)) {
             self.clear_visible_screen();
@@ -367,26 +332,6 @@ impl TerminalPanel {
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.input_buffer.clear();
-        }
-
-        let events = ctx.input(|input| input.events.clone());
-        for event in events {
-            match event {
-                egui::Event::Text(text) => {
-                    if !text.chars().any(|character| character.is_control()) {
-                        self.input_buffer.push_str(&text);
-                    }
-                }
-                egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
-                    if !text.chars().any(|character| character.is_control()) {
-                        self.input_buffer.push_str(&text);
-                    }
-                }
-                egui::Event::Paste(text) => {
-                    self.input_buffer.push_str(&text.replace(['\r', '\n'], " "));
-                }
-                _ => {}
-            }
         }
     }
 
@@ -547,45 +492,6 @@ fn background_color(color: vt100::Color) -> Option<Color32> {
     }
 }
 
-fn paint_terminal_caret(ui: &Ui, rect: Rect) {
-    let x = rect.min.x + 1.0;
-    ui.painter().line_segment(
-        [
-            Pos2::new(x, rect.min.y + 2.0),
-            Pos2::new(x, rect.max.y - 2.0),
-        ],
-        egui::Stroke::new(1.5, Color32::from_rgb(201, 209, 217)),
-    );
-}
-
-fn terminal_display_width(text: &str) -> usize {
-    text.chars()
-        .map(|character| {
-            if character_width_is_wide(character) {
-                2
-            } else {
-                1
-            }
-        })
-        .sum()
-}
-
-fn character_width_is_wide(character: char) -> bool {
-    matches!(
-        character as u32,
-        0x1100..=0x115F
-            | 0x2329..=0x232A
-            | 0x2E80..=0xA4CF
-            | 0xAC00..=0xD7A3
-            | 0xF900..=0xFAFF
-            | 0xFE10..=0xFE19
-            | 0xFE30..=0xFE6F
-            | 0xFF00..=0xFF60
-            | 0xFFE0..=0xFFE6
-            | 0x1F300..=0x1FAFF
-    )
-}
-
 fn terminal_grid_point(
     pos: Pos2,
     origin: Pos2,
@@ -604,30 +510,6 @@ fn terminal_grid_point(
     } else {
         None
     }
-}
-
-fn terminal_ime_rect(
-    terminal_rect: Rect,
-    origin: Pos2,
-    cell_width: f32,
-    cell_height: f32,
-    cursor: Option<(u16, u16)>,
-    input_buffer: &str,
-) -> Rect {
-    let cursor_pos = if let Some((row, col)) = cursor {
-        let input_cols = terminal_display_width(input_buffer) as f32;
-        Pos2::new(
-            origin.x + (col as f32 + input_cols) * cell_width,
-            origin.y + row as f32 * cell_height,
-        )
-    } else {
-        origin
-    };
-    let min = Pos2::new(
-        cursor_pos.x.clamp(terminal_rect.left(), terminal_rect.right() - cell_width),
-        cursor_pos.y.clamp(terminal_rect.top(), terminal_rect.bottom() - cell_height),
-    );
-    Rect::from_min_size(min, Vec2::new(cell_width, cell_height))
 }
 
 fn ordered_points(a: GridPoint, b: GridPoint) -> (GridPoint, GridPoint) {
