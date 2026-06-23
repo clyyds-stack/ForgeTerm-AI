@@ -1,0 +1,313 @@
+use std::sync::Arc;
+
+use tokio::sync::{mpsc, Mutex, RwLock};
+
+use crate::config::{AiEngineConfig, ProviderConfig};
+use crate::error::{AiEngineError, AiEngineResult};
+use crate::models::{
+    AiResponse, AiStreamEvent, ChatMessage, CommandSuggestionData, TerminalAgentContext,
+};
+use crate::providers::{create_provider, AiProvider};
+use crate::safety::classify_command_safety;
+
+pub struct AiEngine {
+    config: RwLock<AiEngineConfig>,
+    provider: RwLock<Option<Arc<dyn AiProvider>>>,
+    state: Mutex<EngineState>,
+}
+
+struct EngineState {
+    output_buffer: String,
+    is_busy: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum AiAction {
+    SuggestCommand { user_request: String },
+    ExecuteDirectly { command: String },
+}
+
+impl AiEngine {
+    pub fn new(config: AiEngineConfig, api_key: Option<String>) -> Self {
+        let provider = api_key
+            .and_then(|api_key| create_provider(&config.provider, api_key).ok())
+            .map(Arc::from);
+
+        Self {
+            config: RwLock::new(config),
+            provider: RwLock::new(provider),
+            state: Mutex::new(EngineState {
+                output_buffer: String::new(),
+                is_busy: false,
+            }),
+        }
+    }
+
+    pub async fn reconfigure(
+        &self,
+        provider_config: ProviderConfig,
+        api_key: Option<String>,
+    ) -> AiEngineResult<()> {
+        let mut config = self.config.write().await;
+        config.provider = provider_config.clone();
+        let provider = match api_key {
+            Some(api_key) if !api_key.trim().is_empty() => {
+                Some(Arc::from(create_provider(&provider_config, api_key)?))
+            }
+            _ => None,
+        };
+        *self.provider.write().await = provider;
+        Ok(())
+    }
+
+    pub async fn config(&self) -> AiEngineConfig {
+        self.config.read().await.clone()
+    }
+
+    pub async fn is_configured(&self) -> bool {
+        self.provider
+            .read()
+            .await
+            .as_ref()
+            .is_some_and(|provider| provider.is_configured())
+    }
+
+    pub async fn process_input(
+        &self,
+        input: &str,
+        terminal_output: &str,
+    ) -> AiEngineResult<AiAction> {
+        self.replace_output(terminal_output).await;
+        let trimmed = input.trim();
+        if Self::is_natural_language(trimmed) {
+            Ok(AiAction::SuggestCommand {
+                user_request: trimmed.to_string(),
+            })
+        } else {
+            Ok(AiAction::ExecuteDirectly {
+                command: trimmed.to_string(),
+            })
+        }
+    }
+
+    pub async fn suggest_command(
+        &self,
+        user_request: &str,
+        context: &TerminalAgentContext,
+    ) -> AiEngineResult<CommandSuggestionData> {
+        let provider = self.get_provider().await?;
+        let config = self.config.read().await;
+        let clipped_output = clip_text(
+            &context.recent_terminal_output,
+            config.behavior.max_context_chars,
+        );
+        let messages = vec![
+            ChatMessage {
+                role: "system".to_string(),
+                content: crate::prompts::COMMAND_SUGGESTION_SYSTEM_PROMPT.to_string(),
+            },
+            ChatMessage {
+                role: "user".to_string(),
+                content: serde_json::json!({
+                    "query": user_request,
+                    "recentTerminalOutput": clipped_output,
+                })
+                .to_string(),
+            },
+        ];
+
+        let response = provider
+            .chat(
+                &messages,
+                config.behavior.command_suggestion_temperature,
+                Some(180),
+                Some("json_object"),
+            )
+            .await?;
+        parse_command_suggestion(&response)
+    }
+
+    pub async fn suggest_command_stream(
+        &self,
+        user_request: &str,
+        terminal_output: &str,
+        event_tx: mpsc::UnboundedSender<AiStreamEvent>,
+    ) -> AiEngineResult<()> {
+        self.mark_busy(true).await;
+        let _ = event_tx.send(AiStreamEvent::ThinkingStart {
+            request_summary: truncate_str(user_request, 88),
+        });
+        let context = TerminalAgentContext {
+            conversation_id: String::new(),
+            history_info_summary: String::new(),
+            recent_terminal_output: terminal_output.to_string(),
+        };
+
+        let result = self.suggest_command(user_request, &context).await;
+        self.mark_busy(false).await;
+
+        match result {
+            Ok(suggestion) => {
+                let _ = event_tx.send(AiStreamEvent::Complete {
+                    response: AiResponse::CommandSuggestion(suggestion),
+                });
+                Ok(())
+            }
+            Err(error) => {
+                let _ = event_tx.send(AiStreamEvent::Error {
+                    code: "suggestion_failed".to_string(),
+                    message: error.to_string(),
+                });
+                Err(error)
+            }
+        }
+    }
+
+    pub async fn analyze_output_stream(
+        &self,
+        terminal_output: &str,
+        event_tx: mpsc::UnboundedSender<AiStreamEvent>,
+    ) -> AiEngineResult<()> {
+        let provider = self.get_provider().await?;
+        let config = self.config.read().await;
+        let clipped_output = clip_text(terminal_output, config.behavior.max_terminal_output_chars);
+        let _ = event_tx.send(AiStreamEvent::ThinkingStart {
+            request_summary: "分析终端输出".to_string(),
+        });
+
+        let messages = vec![
+            ChatMessage {
+                role: "system".to_string(),
+                content: crate::prompts::OUTPUT_ANALYSIS_SYSTEM_PROMPT.to_string(),
+            },
+            ChatMessage {
+                role: "user".to_string(),
+                content: format!("Please analyze this SSH terminal output:\n\n{clipped_output}"),
+            },
+        ];
+
+        provider
+            .chat_stream(
+                &messages,
+                config.behavior.output_analysis_temperature,
+                None,
+                event_tx,
+            )
+            .await
+    }
+
+    pub async fn append_output(&self, text: &str) {
+        let mut state = self.state.lock().await;
+        state.output_buffer.push_str(text);
+    }
+
+    pub async fn clear_output(&self) {
+        let mut state = self.state.lock().await;
+        state.output_buffer.clear();
+    }
+
+    async fn replace_output(&self, text: &str) {
+        let mut state = self.state.lock().await;
+        state.output_buffer.clear();
+        state.output_buffer.push_str(text);
+    }
+
+    async fn mark_busy(&self, value: bool) {
+        self.state.lock().await.is_busy = value;
+    }
+
+    async fn get_provider(&self) -> AiEngineResult<Arc<dyn AiProvider>> {
+        self.provider
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(AiEngineError::ApiKeyMissing)
+    }
+
+    fn is_natural_language(input: &str) -> bool {
+        if input.is_empty() {
+            return false;
+        }
+        if matches!(
+            input,
+            "是" | "好" | "嗯" | "可以" | "确认" | "继续" | "取消" | "否" | "不用"
+        ) {
+            return false;
+        }
+        input
+            .chars()
+            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    }
+}
+
+fn parse_command_suggestion(content: &str) -> AiEngineResult<CommandSuggestionData> {
+    let json = extract_json_object(content)
+        .ok_or_else(|| AiEngineError::Parse("AI response did not contain JSON".to_string()))?;
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|error| {
+        AiEngineError::Parse(format!("Command suggestion JSON parse failed: {error}"))
+    })?;
+    let command = value
+        .get("command")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AiEngineError::Parse("Command suggestion missed command".to_string()))?;
+    let explanation = value
+        .get("explanation")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AiEngineError::Parse("Command suggestion missed explanation".to_string()))?;
+
+    let safety = classify_command_safety(command);
+    Ok(CommandSuggestionData {
+        command: command.to_string(),
+        explanation: explanation.to_string(),
+        risk_level: safety.risk_level,
+        risk_note: safety.risk_note,
+        interactive: safety.interactive,
+        interactive_note: safety.interactive_note,
+    })
+}
+
+fn extract_json_object(content: &str) -> Option<&str> {
+    let trimmed = content.trim();
+    if trimmed.starts_with('{') && trimmed.ends_with('}') {
+        return Some(trimmed);
+    }
+    let fenced = trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```"))?
+        .trim();
+    let fenced = fenced.strip_suffix("```")?.trim();
+    if fenced.starts_with('{') && fenced.ends_with('}') {
+        Some(fenced)
+    } else {
+        None
+    }
+}
+
+fn clip_text(text: &str, max_chars: usize) -> String {
+    text.chars()
+        .rev()
+        .take(max_chars)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect()
+}
+
+fn truncate_str(value: &str, max_chars: usize) -> String {
+    if value.chars().count() <= max_chars {
+        value.to_string()
+    } else {
+        format!(
+            "{}...",
+            value
+                .chars()
+                .take(max_chars.saturating_sub(3))
+                .collect::<String>()
+        )
+    }
+}

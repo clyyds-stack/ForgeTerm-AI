@@ -1,0 +1,399 @@
+use super::ssh::{SshEvent, SshInput, SshSession};
+use egui::{Color32, FontId, Key, Modifiers, Pos2, Rect, Sense, Ui, Vec2};
+use std::sync::mpsc;
+use std::time::Duration;
+use vt100::Parser;
+
+pub struct TerminalPanel {
+    pub parser: Parser,
+    pub input_buffer: String,
+    pub output_buffer: String,
+    pub connected: bool,
+    pub status: String,
+    pub host: String,
+    pub username: String,
+    _session: Option<SshSession>,
+    input_tx: Option<mpsc::Sender<SshInput>>,
+    event_rx: Option<mpsc::Receiver<SshEvent>>,
+    submitted_line: Option<String>,
+    rows: u16,
+    cols: u16,
+    screen_initialized: bool,
+}
+
+impl Default for TerminalPanel {
+    fn default() -> Self {
+        let parser = Parser::new(24, 80, 0);
+        Self {
+            parser,
+            input_buffer: String::new(),
+            output_buffer: String::new(),
+            connected: false,
+            status: "未连接".into(),
+            host: String::new(),
+            username: String::new(),
+            _session: None,
+            input_tx: None,
+            event_rx: None,
+            submitted_line: None,
+            rows: 24,
+            cols: 80,
+            screen_initialized: false,
+        }
+    }
+}
+
+impl TerminalPanel {
+    pub fn poll_events(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.event_rx {
+            while let Ok(event) = rx.try_recv() {
+                match event {
+                    SshEvent::Output(text) => {
+                        self.output_buffer.push_str(&text);
+                        if self.output_buffer.len() > 120_000 {
+                            self.output_buffer
+                                .drain(..self.output_buffer.len() - 80_000);
+                        }
+                        self.parser.process(text.as_bytes());
+                        ctx.request_repaint();
+                    }
+                    SshEvent::Disconnected(msg) => {
+                        self.connected = false;
+                        self.status = msg.clone();
+                        ctx.request_repaint();
+                    }
+                    SshEvent::Connected => {
+                        self.connected = true;
+                        self.status = "已连接".into();
+                        if !self.screen_initialized {
+                            self.parser = Parser::new(self.rows, self.cols, 0);
+                            self.output_buffer.clear();
+                            self.screen_initialized = true;
+                        }
+                        ctx.request_repaint();
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn connect(&mut self, host: &str, port: u16, username: &str, password: &str) {
+        self.status = "正在连接...".into();
+        match SshSession::connect(host, port, username, password, self.cols, self.rows) {
+            Ok((session, input_tx)) => {
+                let mut session = session;
+                self.event_rx = session.event_rx.take();
+                self.input_tx = Some(input_tx);
+                self._session = Some(session);
+                self.host = host.to_string();
+                self.username = username.to_string();
+                self.screen_initialized = false;
+            }
+            Err(e) => self.status = format!("连接失败: {e}"),
+        }
+    }
+
+    pub fn render_terminal(&mut self, ui: &mut Ui, ctx: &egui::Context) -> Option<String> {
+        self.poll_events(ctx);
+
+        let font_id = FontId::new(13.0, egui::FontFamily::Proportional);
+        let cell_width = 7.8;
+        let cell_height = 17.0;
+        let padding = Vec2::new(10.0, 8.0);
+        let terminal_bounds = ui.max_rect();
+        let terminal_height = terminal_bounds.height().max(1.0);
+        let terminal_width = terminal_bounds.width().max(1.0);
+        let cols = ((terminal_width - padding.x * 2.0) / cell_width)
+            .floor()
+            .clamp(20.0, 240.0) as u16;
+        let rows = ((terminal_height - padding.y * 2.0) / cell_height)
+            .floor()
+            .clamp(6.0, 80.0) as u16;
+        if rows != self.rows || cols != self.cols {
+            self.rows = rows;
+            self.cols = cols;
+            self.rebuild_terminal_screen();
+            self.resize_remote_pty(cols, rows);
+            ctx.request_repaint();
+        }
+
+        let (terminal_rect, response) =
+            ui.allocate_exact_size(Vec2::new(terminal_width, terminal_height), Sense::click());
+        if response.clicked() {
+            response.request_focus();
+        }
+        if response.has_focus() {
+            self.handle_terminal_input(ctx);
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        ui.painter()
+            .rect_filled(terminal_rect, 0.0, Color32::from_rgb(8, 12, 18));
+
+        let screen = self.parser.screen();
+        let (scr_rows, scr_cols) = screen.size();
+        let origin = Pos2::new(
+            terminal_rect.min.x + padding.x,
+            terminal_rect.min.y + padding.y,
+        );
+        for r in 0..scr_rows {
+            let y = origin.y + r as f32 * cell_height;
+            let mut c: u16 = 0;
+            while c < scr_cols {
+                if let Some(cell) = screen.cell(r, c) {
+                    if cell.is_wide_continuation() {
+                        c += 1;
+                        continue;
+                    }
+                    let cell_rect = Rect::from_min_size(
+                        Pos2::new(origin.x + c as f32 * cell_width, y),
+                        Vec2::new(
+                            if cell.is_wide() { cell_width * 2.0 } else { cell_width },
+                            cell_height,
+                        ),
+                    );
+                    let inverse = cell.inverse();
+                    let fg = if inverse {
+                        background_color(cell.bgcolor()).unwrap_or(Color32::from_rgb(8, 12, 18))
+                    } else {
+                        foreground_color(cell.fgcolor())
+                    };
+                    let bg = if inverse {
+                        Some(foreground_color(cell.fgcolor()))
+                    } else {
+                        background_color(cell.bgcolor())
+                    };
+                    if let Some(bg) = bg {
+                        ui.painter().rect_filled(cell_rect, 0.0, bg);
+                    }
+                    if cell.has_contents() {
+                        ui.painter().text(
+                            cell_rect.min,
+                            egui::Align2::LEFT_TOP,
+                            cell.contents(),
+                            if cell.bold() {
+                                FontId::new(13.2, egui::FontFamily::Proportional)
+                            } else {
+                                font_id.clone()
+                            },
+                            fg,
+                        );
+                    }
+                }
+                c += 1;
+            }
+        }
+
+        let show_caret = response.has_focus()
+            && (ctx.input(|input| input.time * 2.0) as i64).rem_euclid(2) == 0;
+
+        if self.connected && !screen.hide_cursor() {
+            let (cursor_row, cursor_col) = screen.cursor_position();
+            let cursor_rect = Rect::from_min_size(
+                Pos2::new(
+                    origin.x + cursor_col as f32 * cell_width,
+                    origin.y + cursor_row as f32 * cell_height,
+                ),
+                Vec2::new(cell_width, cell_height),
+            );
+            if self.input_buffer.is_empty() {
+                if show_caret {
+                    paint_terminal_caret(ui, cursor_rect);
+                }
+            } else {
+                ui.painter().text(
+                    cursor_rect.min,
+                    egui::Align2::LEFT_TOP,
+                    &self.input_buffer,
+                    font_id.clone(),
+                    Color32::from_rgb(201, 209, 217),
+                );
+                let input_cols = terminal_display_width(&self.input_buffer) as f32;
+                let cursor_x = cursor_rect.min.x + input_cols * cell_width;
+                let cursor_after_input = Rect::from_min_size(
+                    Pos2::new(cursor_x, cursor_rect.min.y),
+                    Vec2::new(cell_width, cell_height),
+                );
+                if show_caret {
+                    paint_terminal_caret(ui, cursor_after_input);
+                }
+            }
+        }
+
+        if show_caret && response.has_focus() && !self.connected && self.input_buffer.is_empty() {
+            let caret = Rect::from_min_size(origin, Vec2::new(cell_width, cell_height));
+            paint_terminal_caret(ui, caret);
+        }
+        self.submitted_line.take()
+    }
+
+    fn handle_terminal_input(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            self.submit_line();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace)) {
+            self.input_buffer.pop();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::C)) {
+            self.send_raw("");
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::D)) {
+            self.send_raw("");
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.input_buffer.clear();
+        }
+
+        let events = ctx.input(|input| input.events.clone());
+        for event in events {
+            match event {
+                egui::Event::Text(text) => {
+                    if !text.chars().any(|character| character.is_control()) {
+                        self.input_buffer.push_str(&text);
+                    }
+                }
+                egui::Event::Paste(text) => {
+                    self.input_buffer.push_str(&text.replace(['\r', '\n'], " "));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn submit_line(&mut self) {
+        let cmd = std::mem::take(&mut self.input_buffer);
+        self.submitted_line = Some(cmd);
+    }
+
+    fn send_raw(&self, text: &str) {
+        if let Some(tx) = &self.input_tx {
+            let _ = tx.send(SshInput::Data(text.to_string()));
+        }
+    }
+
+    pub fn send_command(&self, command: &str) {
+        if let Some(tx) = &self.input_tx {
+            let _ = tx.send(SshInput::Data(format!("{command}\r\n")));
+        }
+    }
+
+    fn resize_remote_pty(&self, cols: u16, rows: u16) {
+        if self.connected {
+            if let Some(tx) = &self.input_tx {
+                let _ = tx.send(SshInput::Resize { cols, rows });
+            }
+        }
+    }
+
+    fn rebuild_terminal_screen(&mut self) {
+        self.parser = Parser::new(self.rows, self.cols, 0);
+        if !self.output_buffer.is_empty() {
+            self.parser.process(self.output_buffer.as_bytes());
+        }
+    }
+
+    pub fn disconnect(&mut self) {
+        self.connected = false;
+        self._session = None;
+        self.input_tx = None;
+        self.event_rx = None;
+        self.status = "已断开".into();
+        self.screen_initialized = false;
+    }
+
+    pub fn disconnect_and_clear(&mut self) {
+        self.disconnect();
+        self.parser = Parser::new(self.rows, self.cols, 0);
+        self.output_buffer.clear();
+        self.input_buffer.clear();
+        self.submitted_line = None;
+    }
+
+    pub fn term_cols(&self) -> u16 {
+        self.cols
+    }
+    pub fn term_rows(&self) -> u16 {
+        self.rows
+    }
+}
+
+fn foreground_color(color: vt100::Color) -> Color32 {
+    match color {
+        vt100::Color::Default => Color32::from_rgb(201, 209, 217),
+        other => ansi_color(other),
+    }
+}
+
+fn background_color(color: vt100::Color) -> Option<Color32> {
+    match color {
+        vt100::Color::Default => None,
+        other => Some(ansi_color(other)),
+    }
+}
+
+fn paint_terminal_caret(ui: &Ui, rect: Rect) {
+    let x = rect.min.x + 1.0;
+    ui.painter().line_segment(
+        [
+            Pos2::new(x, rect.min.y + 2.0),
+            Pos2::new(x, rect.max.y - 2.0),
+        ],
+        egui::Stroke::new(1.5, Color32::from_rgb(201, 209, 217)),
+    );
+}
+
+fn terminal_display_width(text: &str) -> usize {
+    text.chars()
+        .map(|character| {
+            if character_width_is_wide(character) {
+                2
+            } else {
+                1
+            }
+        })
+        .sum()
+}
+
+fn character_width_is_wide(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x1100..=0x115F
+            | 0x2329..=0x232A
+            | 0x2E80..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE10..=0xFE19
+            | 0xFE30..=0xFE6F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x1F300..=0x1FAFF
+    )
+}
+
+fn ansi_color(color: vt100::Color) -> Color32 {
+    match color {
+        vt100::Color::Default => Color32::from_rgb(201, 209, 217),
+        vt100::Color::Idx(i) => {
+            let pals = [
+                (0, 0, 0),
+                (128, 0, 0),
+                (0, 128, 0),
+                (128, 128, 0),
+                (0, 0, 128),
+                (128, 0, 128),
+                (0, 128, 128),
+                (192, 192, 192),
+                (128, 128, 128),
+                (255, 0, 0),
+                (0, 255, 0),
+                (255, 255, 0),
+                (0, 0, 255),
+                (255, 0, 255),
+                (0, 255, 255),
+                (255, 255, 255),
+            ];
+            let (r, g, b) = pals.get(i as usize).copied().unwrap_or((255, 255, 255));
+            Color32::from_rgb(r, g, b)
+        }
+        vt100::Color::Rgb(r, g, b) => Color32::from_rgb(r, g, b),
+    }
+}

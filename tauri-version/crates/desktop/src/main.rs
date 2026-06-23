@@ -1,0 +1,2156 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod backend;
+mod remote_files;
+mod remote_status;
+mod terminal;
+
+use backend::DesktopBackend;
+use remote_files::FileTransferDirection;
+use eframe::egui::{
+    self, Align, Align2, Area, Button, CentralPanel, Color32, Context, FontData, FontDefinitions,
+    FontFamily, FontId, Frame, Grid, Layout, Margin, Order, Pos2, Rect, RichText, ScrollArea, Sense,
+    Stroke, TextEdit, TopBottomPanel, Ui, UiBuilder, Vec2, ViewportCommand
+};
+use terminal::widget::TerminalPanel;
+
+const DEFAULT_FILE_PANEL_HEIGHT: f32 = 230.0;
+
+pub struct TokyoNight;
+
+impl TokyoNight {
+    pub const BG: Color32 = Color32::from_rgb(13, 17, 23);
+    pub const BG_DARK: Color32 = Color32::from_rgb(13, 17, 23);
+    pub const SURFACE0: Color32 = Color32::from_rgb(22, 27, 34);
+    pub const SURFACE1: Color32 = Color32::from_rgb(22, 27, 34);
+    pub const SURFACE2: Color32 = Color32::from_rgb(33, 38, 45);
+    pub const ELEVATED: Color32 = Color32::from_rgb(28, 33, 40);
+    pub const INPUT: Color32 = Color32::from_rgb(13, 17, 23);
+    pub const BG_HL: Color32 = Color32::from_rgb(28, 33, 40);
+    pub const ACTIVE: Color32 = Color32::from_rgb(41, 46, 54);
+    pub const LINE: Color32 = Color32::from_rgb(48, 54, 61);
+    pub const LINE_HOVER: Color32 = Color32::from_rgb(72, 79, 88);
+    pub const FG: Color32 = Color32::from_rgb(201, 209, 217);
+    pub const FG_STRONG: Color32 = Color32::from_rgb(243, 246, 255);
+    pub const COMMENT: Color32 = Color32::from_rgb(139, 148, 158);
+    pub const MUTED: Color32 = Color32::from_rgb(110, 118, 129);
+    pub const RED: Color32 = Color32::from_rgb(248, 81, 73);
+    pub const GREEN: Color32 = Color32::from_rgb(63, 185, 80);
+    pub const YELLOW: Color32 = Color32::from_rgb(210, 153, 34);
+    pub const BLUE: Color32 = Color32::from_rgb(88, 166, 255);
+    pub const CYAN: Color32 = Color32::from_rgb(121, 192, 255);
+}
+
+pub struct FileManagerLight;
+
+impl FileManagerLight {
+    pub const BG: Color32 = Color32::from_rgb(13, 17, 23);
+    pub const TREE_BG: Color32 = Color32::from_rgb(18, 23, 31);
+    pub const TOOLBAR: Color32 = Color32::from_rgb(18, 23, 31);
+    pub const HEADER: Color32 = Color32::from_rgb(21, 27, 36);
+    pub const ROW_ALT: Color32 = Color32::from_rgb(15, 20, 29);
+    pub const ROW_HOVER: Color32 = Color32::from_rgb(24, 30, 40);
+    pub const ROW_SELECTED: Color32 = Color32::from_rgb(20, 29, 43);
+    pub const BORDER: Color32 = Color32::from_rgb(38, 45, 57);
+    pub const SPLITTER: Color32 = Color32::from_rgb(36, 43, 54);
+    pub const TEXT: Color32 = Color32::from_rgb(201, 209, 217);
+    pub const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
+    pub const ICON: Color32 = Color32::from_rgb(139, 148, 158);
+}
+
+pub struct App {
+    terminal_pages: Vec<TerminalPanel>,
+    backend: DesktopBackend,
+    maximized: bool,
+    ai_settings_pos: Option<Pos2>,
+    server_sheet_pos: Option<Pos2>,
+    tunnel_pos: Option<Pos2>,
+    command_dialog_pos: Option<Pos2>,
+    file_panel_height: f32,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        install_fonts(&cc.egui_ctx);
+        apply_tokyo_theme(&cc.egui_ctx);
+        let mut app = Self {
+            terminal_pages: Vec::new(),
+            backend: DesktopBackend::new(),
+            maximized: false,
+            ai_settings_pos: None,
+            server_sheet_pos: None,
+            tunnel_pos: None,
+            command_dialog_pos: None,
+            file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
+        };
+        app.sync_terminal_pages();
+        app
+    }
+
+    fn connection_color(&self) -> Color32 {
+        if self.current_terminal().is_some_and(|terminal| terminal.connected) {
+            TokyoNight::GREEN
+        } else {
+            TokyoNight::COMMENT
+        }
+    }
+    fn sync_terminal_pages(&mut self) {
+        self.backend.sync_server_state();
+        while self.terminal_pages.len() < self.backend.servers.len() {
+            self.terminal_pages.push(TerminalPanel::default());
+        }
+        while self.terminal_pages.len() > self.backend.servers.len() {
+            self.terminal_pages.pop();
+        }
+    }
+
+    fn current_terminal(&self) -> Option<&TerminalPanel> {
+        self.backend
+            .selected_server
+            .and_then(|index| self.terminal_pages.get(index))
+    }
+
+    fn current_terminal_mut(&mut self) -> Option<&mut TerminalPanel> {
+        self.backend
+            .selected_server
+            .and_then(|index| self.terminal_pages.get_mut(index))
+    }
+
+    fn render_title_bar(&mut self, ctx: &Context) {
+        let current_connected = self.current_terminal().is_some_and(|terminal| terminal.connected);
+        TopBottomPanel::top("native_title_bar")
+            .exact_height(36.0)
+            .frame(
+                Frame::NONE
+                    .fill(TokyoNight::SURFACE0)
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE)),
+            )
+            .show(ctx, |ui| {
+                let drag_rect = ui.max_rect();
+                let drag_response =
+                    ui.interact(drag_rect, ui.id().with("drag"), Sense::click_and_drag());
+                if drag_response.drag_started() {
+                    ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+                }
+
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(">_  AI 运维终端")
+                            .size(14.0)
+                            .color(TokyoNight::BLUE)
+                            .monospace()
+                            .strong(),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("o").size(10.0).color(self.connection_color()));
+                    ui.label(
+                        RichText::new("SSH")
+                            .size(12.0)
+                            .color(TokyoNight::FG_STRONG)
+                            .strong(),
+                    );
+                    ui.label(
+                        RichText::new(if current_connected { "已连接" } else { "未连接" })
+                            .size(12.0)
+                            .color(TokyoNight::FG_STRONG)
+                            .strong(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() {
+                            ctx.send_viewport_cmd(ViewportCommand::Close);
+                        }
+                        if window_button(ui, "[]", "最大化/还原").clicked() {
+                            self.maximized = !self.maximized;
+                            ctx.send_viewport_cmd(ViewportCommand::Maximized(self.maximized));
+                        }
+                        if window_button(ui, "-", "最小化").clicked() {
+                            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+                        }
+                        ui.add_space(8.0);
+                        if current_connected && icon_button(ui, "X", "断开 SSH").clicked() {
+                            if let Some(terminal) = self.current_terminal_mut() {
+                                terminal.disconnect();
+                            }
+                        }
+                        self.render_transfer_progress(ui);
+                    });
+                });
+            });
+    }
+    fn render_transfer_progress(&mut self, ui: &mut Ui) {
+        let Some(progress) = self.backend.transfer_progress.as_ref() else {
+            return;
+        };
+
+        ui.add_space(10.0);
+        let direction = match progress.direction {
+            FileTransferDirection::Upload => "上传",
+            FileTransferDirection::Download => "下载",
+        };
+        let ratio = progress.ratio();
+        let percent = ratio
+            .map(|value| format!("{:.0}%", value * 100.0))
+            .unwrap_or_else(|| "--".to_string());
+        let label = if progress.file_name.is_empty() {
+            format!("{direction} {percent}")
+        } else {
+            format!("{direction} {} {percent}", compact_transfer_name(&progress.file_name))
+        };
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(210.0, 18.0), Sense::hover());
+        let stroke = if progress.failed {
+            Stroke::new(1.0, TokyoNight::RED)
+        } else {
+            Stroke::new(1.0, TokyoNight::LINE)
+        };
+        ui.painter()
+            .rect_filled(rect, 3.0, Color32::from_rgb(12, 17, 24));
+        ui.painter()
+            .rect_stroke(rect, 3.0, stroke, egui::StrokeKind::Inside);
+        if let Some(value) = ratio {
+            let fill_width = rect.width() * value.clamp(0.0, 1.0);
+            let fill_rect = Rect::from_min_size(rect.min, Vec2::new(fill_width, rect.height()));
+            let color = if progress.failed {
+                TokyoNight::RED
+            } else if progress.finished {
+                TokyoNight::GREEN
+            } else {
+                TokyoNight::BLUE
+            };
+            ui.painter().rect_filled(fill_rect, 3.0, color.gamma_multiply(0.42));
+        }
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::new(10.5, FontFamily::Proportional),
+            TokyoNight::FG,
+        );
+    }
+    fn render_shell(&mut self, ctx: &Context) {
+        self.sync_terminal_pages();
+        CentralPanel::default()
+            .frame(Frame::NONE.fill(TokyoNight::BG))
+            .show(ctx, |ui| {
+                let shell_rect = ui.max_rect();
+                let sidebar_width = 260.0_f32.min(shell_rect.width().max(0.0));
+                let sidebar_rect = Rect::from_min_size(
+                    shell_rect.min,
+                    Vec2::new(sidebar_width, shell_rect.height().max(0.0)),
+                );
+                let workspace_rect = Rect::from_min_max(
+                    egui::pos2(shell_rect.min.x + sidebar_width, shell_rect.min.y),
+                    shell_rect.max,
+                );
+
+                ui.allocate_new_ui(UiBuilder::new().max_rect(sidebar_rect), |ui| {
+                    self.render_sidebar(ui);
+                });
+                if workspace_rect.width() > 1.0 && workspace_rect.height() > 1.0 {
+                    ui.allocate_new_ui(UiBuilder::new().max_rect(workspace_rect), |ui| {
+                        self.render_workspace(ui, ctx);
+                    });
+                }
+            });
+    }
+
+    fn render_sidebar(&mut self, ui: &mut Ui) {
+        Frame::NONE
+            .fill(TokyoNight::SURFACE1)
+            .stroke(Stroke::new(1.0, TokyoNight::LINE))
+            .inner_margin(Margin {
+                left: 12,
+                right: 12,
+                top: 9,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+                let sidebar_rect = ui.max_rect();
+                let actions_height = 116.0_f32;
+                let selected_index = self.backend.selected_server;
+                let status_has_metrics = selected_index
+                    .and_then(|index| {
+                        let connected = self
+                            .terminal_pages
+                            .get(index)
+                            .is_some_and(|terminal| terminal.connected);
+                        connected
+                            .then(|| self.backend.server_metrics.get(index))
+                            .flatten()
+                            .and_then(|metrics| metrics.as_ref())
+                    })
+                    .is_some();
+                let status_actions_gap = 12.0;
+                let server_status_height = if status_has_metrics { 184.0 } else { 96.0 };
+                let reserved_bottom = actions_height + server_status_height + status_actions_gap;
+                let top_rect = Rect::from_min_max(
+                    sidebar_rect.min,
+                    egui::pos2(
+                        sidebar_rect.max.x,
+                        (sidebar_rect.max.y - reserved_bottom).max(sidebar_rect.min.y + 80.0),
+                    ),
+                );
+                let status_rect = Rect::from_min_max(
+                    egui::pos2(
+                        sidebar_rect.min.x,
+                        sidebar_rect.max.y - actions_height - server_status_height - status_actions_gap,
+                    ),
+                    egui::pos2(
+                        sidebar_rect.max.x,
+                        sidebar_rect.max.y - actions_height - status_actions_gap,
+                    ),
+                );
+                let actions_rect = Rect::from_min_max(
+                    egui::pos2(sidebar_rect.min.x, sidebar_rect.max.y - actions_height),
+                    sidebar_rect.max,
+                );
+
+                ui.allocate_new_ui(UiBuilder::new().max_rect(top_rect), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("服务器")
+                                .size(13.0)
+                                .color(TokyoNight::FG_STRONG)
+                                .strong(),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if add_server_button(ui).clicked() {
+                                self.backend.open_server_form();
+                            }
+                        });
+                    });
+                    ui.label(
+                        RichText::new(format!(
+                            "{} 台服务器 | {} 台在线",
+                            self.backend.servers.len(),
+                            self.backend.active_server_count(&self.terminal_pages)
+                        ))
+                        .size(11.0)
+                        .color(TokyoNight::COMMENT),
+                    );
+                    ui.add_space(6.0);
+                    self.render_server_list(ui);
+                });
+                ui.allocate_new_ui(UiBuilder::new().max_rect(status_rect), |ui| {
+                    self.render_sidebar_server_status(ui);
+                });
+                ui.allocate_new_ui(UiBuilder::new().max_rect(actions_rect), |ui| {
+                    self.render_sidebar_actions(ui);
+                });
+            });
+    }
+
+    fn render_server_list(&mut self, ui: &mut Ui) {
+        let servers = self.backend.filtered_servers();
+        Frame::NONE
+            .fill(Color32::from_rgb(17, 22, 33))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(35, 43, 55)))
+            .corner_radius(4.0)
+            .inner_margin(Margin::symmetric(8, 8))
+            .show(ui, |ui| {
+                ui.set_min_height(160.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("S").size(12.0).color(TokyoNight::COMMENT));
+                    ui.label(
+                        RichText::new("服务器列表")
+                            .size(12.0)
+                            .color(TokyoNight::FG_STRONG)
+                            .strong(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(format!("{}", servers.len()))
+                                .size(10.5)
+                                .color(TokyoNight::COMMENT),
+                        );
+                    });
+                });
+                ui.add_space(8.0);
+                ScrollArea::vertical()
+                    .id_salt("server_list_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if servers.is_empty() {
+                            ui.add_space(8.0);
+                            ui.label(
+                                RichText::new("暂无服务器")
+                                    .size(11.5)
+                                    .color(TokyoNight::COMMENT),
+                            );
+                            return;
+                        }
+                        for (index, server) in servers {
+                            let selected = self.backend.selected_server == Some(index);
+                            let row_width = ui.available_width().max(1.0);
+                            let (row_rect, response) =
+                                ui.allocate_exact_size(Vec2::new(row_width, 48.0), Sense::click());
+                            ui.painter().rect_filled(
+                                row_rect,
+                                4.0,
+                                if selected {
+                                    Color32::from_rgb(20, 27, 40)
+                                } else if response.hovered() {
+                                    Color32::from_rgb(18, 24, 36)
+                                } else {
+                                    Color32::TRANSPARENT
+                                },
+                            );
+                            if selected {
+                                let accent_rect = Rect::from_min_size(
+                                    row_rect.min,
+                                    Vec2::new(2.0, row_rect.height()),
+                                );
+                                ui.painter().rect_filled(accent_rect, 1.0, TokyoNight::BLUE);
+                            }
+                            let content_rect = row_rect.shrink2(Vec2::new(10.0, 5.0));
+                            let actions_width = 78.0;
+                            let info_rect = Rect::from_min_max(
+                                content_rect.min,
+                                egui::pos2(content_rect.max.x - actions_width, content_rect.max.y),
+                            );
+                            let actions_rect = Rect::from_min_max(
+                                egui::pos2(content_rect.max.x - actions_width, content_rect.min.y),
+                                content_rect.max,
+                            );
+
+                            ui.allocate_new_ui(UiBuilder::new().max_rect(info_rect), |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add_space(4.0);
+                                    ui.label(RichText::new("S").size(12.0).color(TokyoNight::BLUE));
+                                    ui.vertical(|ui| {
+                                        ui.label(
+                                            RichText::new(&server.name)
+                                                .size(12.0)
+                                                .color(TokyoNight::FG_STRONG)
+                                                .strong(),
+                                        );
+                                        ui.label(
+                                            RichText::new(format!("{}@{}", server.username, server.host))
+                                                .size(10.5)
+                                                .color(TokyoNight::COMMENT),
+                                        );
+                                    });
+                                });
+                            });
+                            ui.allocate_new_ui(UiBuilder::new().max_rect(actions_rect), |ui| {
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if server_action_button(ui, ">", "连接").clicked() {
+                                        if let Some(terminal) = self.terminal_pages.get_mut(index) {
+                                            self.backend.connect_to(terminal, index);
+                                        }
+                                    }
+                                    if server_action_button(ui, "x", "删除").clicked() {
+                                        if index < self.terminal_pages.len() {
+                                            let mut terminal = self.terminal_pages.remove(index);
+                                            self.backend.delete_server(&mut terminal, index);
+                                        }
+                                    }
+                                    if server_action_button(ui, "e", "编辑").clicked() {
+                                        self.backend.open_edit_server_form(index);
+                                    }
+                                });
+                            });
+                            if response.clicked() {
+                                let connected = self
+                                    .terminal_pages
+                                    .get(index)
+                                    .is_some_and(|terminal| terminal.connected);
+                                self.backend.select_server_page(index, connected);
+                            }
+                            ui.add_space(3.0);
+                        }
+                    });
+            });
+    }
+    fn render_sidebar_actions(&mut self, ui: &mut Ui) {
+        soft_separator(ui);
+        ui.label(
+            RichText::new("操作")
+                .size(11.0)
+                .color(TokyoNight::COMMENT)
+                .strong(),
+        );
+        ui.add_space(4.0);
+        let tunnel_state = if self.backend.tunnel_active { "on" } else { "off" };
+        let tunnel = sidebar_action_row(ui, "T", "隧道", tunnel_state);
+        if tunnel.clicked() {
+            self.backend.open_tunnel_dialog();
+        }
+        let ai_state = if self.backend.ai_configured { "on" } else { "off" };
+        let ai_settings = sidebar_action_row(ui, "A", "AI 设置", ai_state);
+        if ai_settings.clicked() {
+            self.backend.open_ai_settings();
+        }
+        let width = ui.available_width().max(1.0);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
+        ui.painter().text(
+            egui::pos2(rect.min.x, rect.center().y),
+            Align2::LEFT_CENTER,
+            self.backend.visible_ai_model(),
+            egui::FontId::proportional(10.5),
+            TokyoNight::COMMENT,
+        );
+    }
+    fn render_sidebar_server_status(&mut self, ui: &mut Ui) {
+        let selected_index = self.backend.selected_server;
+        let current_connected = selected_index
+            .and_then(|index| self.terminal_pages.get(index))
+            .is_some_and(|terminal| terminal.connected);
+        Frame::NONE
+            .fill(Color32::from_rgb(17, 22, 33))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(35, 43, 55)))
+            .corner_radius(4.0)
+            .inner_margin(Margin::symmetric(10, 9))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("当前服务器")
+                            .size(12.0)
+                            .color(TokyoNight::FG_STRONG)
+                            .strong(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if glyph_button(ui, "R", "刷新").clicked() {
+                            if let Some(index) = selected_index {
+                                if let Some(terminal) = self.terminal_pages.get(index) {
+                                    self.backend.refresh_current_server(terminal);
+                                }
+                            }
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(if current_connected { "连接中" } else { "未连接" })
+                        .size(11.0)
+                        .color(if current_connected { TokyoNight::GREEN } else { TokyoNight::COMMENT }),
+                );
+                ui.add_space(6.0);
+                if let Some(index) = selected_index {
+                    if let Some(server) = self.backend.servers.get(index) {
+                        ui.label(
+                            RichText::new(&server.name)
+                                .size(12.0)
+                                .color(TokyoNight::FG_STRONG)
+                                .strong(),
+                        );
+                        ui.label(
+                            RichText::new(format!("{}@{}:{}", server.username, server.host, server.port))
+                                .size(10.8)
+                                .color(TokyoNight::COMMENT),
+                        );
+                        if current_connected {
+                            if let Some(Some(metrics)) = self.backend.server_metrics.get(index) {
+                                ui.add_space(6.0);
+                                metric_bar(ui, "CPU", metrics.cpu_percent);
+                                metric_bar(ui, "内存", metrics.memory_percent);
+                                metric_bar(ui, "磁盘", metrics.disk_percent);
+                                if let Some(load) = metrics.load_average.as_deref() {
+                                    ui.add_space(2.0);
+                                    compact_pair(ui, "负载", load);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+    }
+    fn render_workspace(&mut self, ui: &mut Ui, ctx: &Context) {
+        self.backend.poll_file_manager();
+        Frame::NONE.fill(TokyoNight::BG).show(ui, |ui| {
+            let rect = ui.max_rect();
+            let tab_height = 34.0;
+            let splitter_height = 6.0;
+            let available_after_tabs = (rect.height() - tab_height).max(1.0);
+            let min_file_height = 120.0;
+            let max_file_height = (available_after_tabs - 180.0).max(min_file_height);
+            self.file_panel_height = self
+                .file_panel_height
+                .clamp(min_file_height, max_file_height);
+            let file_height = self.file_panel_height;
+            let terminal_height =
+                (available_after_tabs - file_height - splitter_height).max(1.0);
+            let tab_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), tab_height));
+            let terminal_rect = Rect::from_min_size(
+                egui::pos2(rect.min.x, rect.min.y + tab_height),
+                Vec2::new(rect.width(), terminal_height),
+            );
+            let splitter_rect = Rect::from_min_size(
+                egui::pos2(rect.min.x, rect.min.y + tab_height + terminal_height),
+                Vec2::new(rect.width(), splitter_height),
+            );
+            let file_rect = Rect::from_min_max(
+                egui::pos2(
+                    rect.min.x,
+                    rect.min.y + tab_height + terminal_height + splitter_height,
+                ),
+                rect.max,
+            );
+
+            ui.allocate_new_ui(UiBuilder::new().max_rect(tab_rect), |ui| {
+                self.render_session_tabs(ui);
+            });
+            ui.allocate_new_ui(UiBuilder::new().max_rect(terminal_rect), |ui| {
+                Frame::NONE
+                    .fill(TokyoNight::BG_DARK)
+                    .stroke(Stroke::new(
+                        1.0,
+                        Color32::from_rgb(39, 47, 59),
+                    ))
+                    .corner_radius(0.0)
+                    .inner_margin(Margin::same(0))
+                    .show(ui, |ui| {
+                        ui.set_min_height(ui.available_height());
+                        let selected = self.backend.selected_server;
+                        let mut submitted = None;
+                        if let Some(index) = selected {
+                            if let Some(terminal) = self.terminal_pages.get_mut(index) {
+                                submitted = terminal.render_terminal(ui, ctx);
+                            }
+                        }
+                        if let (Some(index), Some(input)) = (selected, submitted) {
+                            if let Some(terminal) = self.terminal_pages.get(index) {
+                                self.backend.handle_terminal_submission(terminal, input);
+                            }
+                        }
+                    });
+            });
+            ui.allocate_new_ui(UiBuilder::new().max_rect(splitter_rect), |ui| {
+                let (drag_rect, response) =
+                    ui.allocate_exact_size(splitter_rect.size(), Sense::click_and_drag());
+                if response.double_clicked() {
+                    self.file_panel_height =
+                        DEFAULT_FILE_PANEL_HEIGHT.clamp(min_file_height, max_file_height);
+                    ui.ctx().request_repaint();
+                }
+                if response.dragged() {
+                    let delta_y = ui.input(|input| input.pointer.delta().y);
+                    self.file_panel_height = (self.file_panel_height - delta_y)
+                        .clamp(min_file_height, max_file_height);
+                    ui.ctx().request_repaint();
+                }
+                let fill = if response.hovered() || response.dragged() {
+                    Color32::from_rgb(46, 56, 72)
+                } else {
+                    Color32::from_rgb(30, 37, 48)
+                };
+                ui.painter().rect_filled(drag_rect, 0.0, fill);
+                let center_y = drag_rect.center().y;
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(drag_rect.center().x - 18.0, center_y),
+                        egui::pos2(drag_rect.center().x + 18.0, center_y),
+                    ],
+                    Stroke::new(1.0, Color32::from_rgb(92, 103, 118)),
+                );
+            });
+            ui.allocate_new_ui(UiBuilder::new().max_rect(file_rect), |ui| {
+                self.render_file_dock_v3(ui);
+            });
+        });
+    }
+
+    fn render_session_tabs(&mut self, ui: &mut Ui) {
+        Frame::NONE
+            .fill(Color32::from_rgb(18, 23, 31))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(38, 45, 57)))
+            .inner_margin(Margin::symmetric(8, 3))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let connected = self.current_terminal().is_some_and(|terminal| terminal.connected);
+                    let session_label = self
+                        .current_terminal()
+                        .filter(|terminal| terminal.connected)
+                        .map(|terminal| format!("{}@{}", terminal.username, terminal.host))
+                        .unwrap_or_else(|| "未连接".to_string());
+                    tab_chip(ui, &session_label, connected);
+                    ui.add_space(10.0);
+                    ui.add_space((ui.available_width() - 72.0).max(0.0));
+                });
+            });
+    }
+
+    fn render_file_dock_v3(&mut self, ui: &mut Ui) {
+        Frame::NONE
+            .fill(FileManagerLight::BG)
+            .stroke(Stroke::new(1.0, FileManagerLight::BORDER))
+            .corner_radius(0.0)
+            .inner_margin(Margin::same(0))
+            .show(ui, |ui| {
+                let rect = ui.max_rect();
+                let width = ui.available_width();
+                let height = ui.available_height().max(1.0);
+                let tree_w = 276.0_f32.min((width * 0.28).max(220.0));
+                let split_w = 4.0;
+                let table_w = (width - tree_w - split_w).max(1.0);
+                let tree_rect = Rect::from_min_size(rect.min, Vec2::new(tree_w, height));
+                let split_rect = Rect::from_min_size(
+                    egui::pos2(rect.min.x + tree_w, rect.min.y),
+                    Vec2::new(split_w, height),
+                );
+                let table_rect = Rect::from_min_size(
+                    egui::pos2(rect.min.x + tree_w + split_w, rect.min.y),
+                    Vec2::new(table_w, height),
+                );
+
+                ui.allocate_new_ui(UiBuilder::new().max_rect(tree_rect), |ui| {
+                    self.render_remote_tree_v3(ui);
+                });
+                ui.allocate_new_ui(UiBuilder::new().max_rect(split_rect), |ui| {
+                    ui.painter().rect_filled(ui.max_rect(), 0.0, FileManagerLight::SPLITTER);
+                });
+                ui.allocate_new_ui(UiBuilder::new().max_rect(table_rect), |ui| {
+                    self.render_remote_table_v3(ui);
+                });
+            });
+    }
+
+    fn render_remote_tree_v3(&mut self, ui: &mut Ui) {
+        Frame::NONE
+            .fill(FileManagerLight::TREE_BG)
+            .inner_margin(Margin::symmetric(6, 4))
+            .show(ui, |ui| {
+                ui.set_min_height(ui.available_height());
+                let path = if self.backend.file_manager.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    self.backend.file_manager.current_path.clone()
+                };
+                ScrollArea::vertical()
+                    .id_salt("remote_tree_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if file_tree_row_v3(ui, "v", "/", path == "/", 0).clicked() {
+                            self.backend.open_remote_directory("/".to_string());
+                        }
+                        let source_entries = if self.backend.file_manager.root_entries.is_empty()
+                            && path == "/"
+                        {
+                            &self.backend.file_manager.entries
+                        } else {
+                            &self.backend.file_manager.root_entries
+                        };
+                        let directories: Vec<_> = source_entries
+                            .iter()
+                            .filter(|entry| entry.is_dir)
+                            .cloned()
+                            .collect();
+                        for entry in directories {
+                            let selected = path == entry.path
+                                || path.starts_with(&format!("{}/", entry.path.trim_end_matches('/')));
+                            let expander = if selected { "v" } else { ">" };
+                            if file_tree_row_v3(ui, expander, &entry.name, selected, 1).clicked() {
+                                self.backend.open_remote_directory(entry.path);
+                            }
+                        }
+                    });
+            });
+    }
+
+    fn render_file_toolbar_v3(&mut self, ui: &mut Ui) {
+        Frame::NONE
+            .fill(FileManagerLight::TOOLBAR)
+            .stroke(Stroke::new(1.0, Color32::from_rgb(31, 38, 49)))
+            .inner_margin(Margin::symmetric(8, 2))
+            .show(ui, |ui| {
+                let path = if self.backend.file_manager.current_path.is_empty() {
+                    "/".to_string()
+                } else {
+                    self.backend.file_manager.current_path.clone()
+                };
+                ui.horizontal(|ui| {
+                    ui.add_space(3.0);
+                    ui.label(
+                        RichText::new(path)
+                            .size(13.0)
+                            .color(FileManagerLight::TEXT)
+                            .monospace(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add_space(4.0);
+                        if file_toolbar_icon_button(ui, FileToolIcon::Parent, "返回上级目录").clicked() {
+                            self.backend.open_parent_directory();
+                        }
+                        if file_toolbar_icon_button(ui, FileToolIcon::Refresh, "刷新").clicked() {
+                            self.backend.refresh_files_current_path();
+                        }
+                        if file_toolbar_icon_button(ui, FileToolIcon::Delete, "删除").clicked() {
+                            self.backend.delete_selected_remote_entry();
+                        }
+                        if file_toolbar_icon_button(ui, FileToolIcon::Download, "下载").clicked() {
+                            match self.backend.file_manager.selected_entry.as_ref() {
+                                Some(entry) if !entry.is_dir => {
+                                    if let Some(path) =
+                                        rfd::FileDialog::new().set_file_name(&entry.name).save_file()
+                                    {
+                                        self.backend.download_selected_remote_file(path);
+                                    }
+                                }
+                                Some(_) => {
+                                    self.backend.status_message =
+                                        "暂不支持下载目录，请选择文件。".to_string();
+                                }
+                                None => {
+                                    self.backend.status_message =
+                                        "请先选择要下载的远程文件。".to_string();
+                                }
+                            }
+                        }
+                        if file_toolbar_icon_button(ui, FileToolIcon::Upload, "上传").clicked() {
+                            if let Some(path) = rfd::FileDialog::new().pick_file() {
+                                self.backend.upload_local_file(path);
+                            }
+                        }
+                        if file_toolbar_icon_button(ui, FileToolIcon::NewFolder, "新建文件夹").clicked() {
+                            self.backend.file_manager.creating_dir = true;
+                            self.backend.file_manager.new_dir_name.clear();
+                        }
+                    });
+                });
+            });
+    }
+
+    fn render_remote_table_v3(&mut self, ui: &mut Ui) {
+        Frame::NONE
+            .fill(FileManagerLight::BG)
+            .inner_margin(Margin::same(0))
+            .show(ui, |ui| {
+                ui.set_min_height(ui.available_height());
+                self.render_file_toolbar_v3(ui);
+
+                let table_width = ui.available_width().max(1.0);
+                let name_w = (table_width * 0.28).max(150.0);
+                let size_w = (table_width * 0.12).max(70.0);
+                let type_w = (table_width * 0.12).max(70.0);
+                let owner_w = (table_width * 0.14).max(86.0);
+                let perm_w = (table_width * 0.14).max(86.0);
+                let fixed_w = name_w + size_w + type_w + owner_w + perm_w;
+                let modified_w = (table_width - fixed_w).max(116.0);
+
+                Grid::new("remote_file_header_v3")
+                    .num_columns(6)
+                    .spacing([0.0, 0.0])
+                    .striped(false)
+                    .show(ui, |ui| {
+                        file_table_header_light(ui, "名称", name_w);
+                        file_table_header_light(ui, "大小", size_w);
+                        file_table_header_light(ui, "类型", type_w);
+                        file_table_header_light(ui, "用户/组", owner_w);
+                        file_table_header_light(ui, "权限", perm_w);
+                        file_table_header_light(ui, "修改时间", modified_w);
+                        ui.end_row();
+                    });
+
+                ScrollArea::vertical()
+                    .id_salt("remote_table_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        Grid::new("remote_file_table_v3")
+                            .num_columns(6)
+                            .spacing([0.0, 0.0])
+                            .striped(false)
+                            .show(ui, |ui| {
+                                let current_path = self.backend.file_manager.current_path.clone();
+                                if !current_path.is_empty() && current_path != "/" {
+                                    let response = file_parent_row_cell_v3(ui, name_w);
+                                    file_table_cell_light(ui, "", size_w, 0, false, false);
+                                    file_table_cell_light(ui, "目录", type_w, 0, false, false);
+                                    file_table_cell_light(ui, "", owner_w, 0, false, false);
+                                    file_table_cell_light(ui, "", perm_w, 0, false, false);
+                                    file_table_cell_light(ui, "", modified_w, 0, false, false);
+                                    ui.end_row();
+                                    if response.clicked() || response.double_clicked() {
+                                        self.backend.open_parent_directory();
+                                    }
+                                }
+                                let entries = self.backend.file_manager.entries.clone();
+                                let new_row_index = entries.len();
+                                for (row_index, entry) in entries.into_iter().enumerate() {
+                                    let menu_entry = entry.clone();
+                                    let selected = self
+                                        .backend
+                                        .file_manager
+                                        .selected_entry
+                                        .as_ref()
+                                        .is_some_and(|selected| selected.path == entry.path);
+                                    let response = file_table_name_cell_v3(
+                                        ui,
+                                        &entry.name,
+                                        name_w,
+                                        row_index,
+                                        entry.is_dir,
+                                        selected,
+                                    );
+                                    file_table_cell_light(ui, &entry.size, size_w, row_index, false, selected);
+                                    file_table_cell_light(ui, &entry.kind, type_w, row_index, false, selected);
+                                    file_table_cell_light(ui, &entry.owner_group, owner_w, row_index, false, selected);
+                                    file_table_cell_light(ui, &entry.permissions, perm_w, row_index, false, selected);
+                                    file_table_cell_light(ui, &entry.modified, modified_w, row_index, false, selected);
+                                    ui.end_row();
+
+                                    if entry.is_dir && response.double_clicked() {
+                                        self.backend.open_remote_directory(entry.path.clone());
+                                    } else if response.clicked() {
+                                        self.backend.select_remote_entry(entry.clone());
+                                    }
+                                    response.context_menu(|ui| {
+                                        if ui.button("删除").clicked() {
+                                            self.backend.delete_remote_entry(menu_entry.clone());
+                                            ui.close_menu();
+                                        }
+                                    });
+                                }
+                                if self.backend.file_manager.creating_dir {
+                                    let response = file_new_dir_row_cell_v3(
+                                        ui,
+                                        &mut self.backend.file_manager.new_dir_name,
+                                        name_w,
+                                    );
+                                    file_table_cell_light(ui, "", size_w, new_row_index, false, false);
+                                    file_table_cell_light(ui, "目录", type_w, new_row_index, false, false);
+                                    file_table_cell_light(ui, "", owner_w, new_row_index, false, false);
+                                    file_table_cell_light(ui, "", perm_w, new_row_index, false, false);
+                                    let actions_response = file_new_dir_actions_cell_v3(ui, modified_w);
+                                    ui.end_row();
+                                    if response.lost_focus()
+                                        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+                                    {
+                                        self.backend.create_remote_directory();
+                                    }
+                                    if actions_response.clicked() {
+                                        self.backend.create_remote_directory();
+                                    }
+                                    if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                                        self.backend.file_manager.creating_dir = false;
+                                        self.backend.file_manager.new_dir_name.clear();
+                                    }
+                                }
+                            });
+                    });
+            });
+    }
+
+    fn render_status_bar(&mut self, ctx: &Context) {
+        let terminal_status = self
+            .current_terminal()
+            .map(|terminal| terminal.status.clone())
+            .unwrap_or_else(|| "未连接".to_string());
+        let terminal_cols = self
+            .current_terminal()
+            .map(|terminal| terminal.term_cols())
+            .unwrap_or(80);
+        let terminal_rows = self
+            .current_terminal()
+            .map(|terminal| terminal.term_rows())
+            .unwrap_or(24);
+        TopBottomPanel::bottom("native_status_bar")
+            .exact_height(24.0)
+            .frame(
+                Frame::NONE
+                    .fill(TokyoNight::SURFACE0)
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("o").size(8.0).color(self.connection_color()));
+                    ui.label(
+                        RichText::new(&terminal_status)
+                            .size(11.0)
+                            .color(TokyoNight::COMMENT),
+                    );
+                    if self.backend.status_message != terminal_status {
+                        ui.separator();
+                        ui.label(
+                            RichText::new(&self.backend.status_message)
+                                .size(11.0)
+                                .color(TokyoNight::COMMENT),
+                        );
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(format!("{} x {}", terminal_cols, terminal_rows))
+                                .size(11.0)
+                                .color(TokyoNight::COMMENT),
+                        );
+                        ui.label(
+                            RichText::new(self.backend.visible_ai_model())
+                                .size(11.0)
+                                .color(TokyoNight::BLUE),
+                        );
+                        ui.separator();
+                        ui.label(
+                            RichText::new(if self.backend.ai_configured { "AI 已启用" } else { "AI 未启用" })
+                                .size(11.0)
+                                .color(if self.backend.ai_configured { TokyoNight::GREEN } else { TokyoNight::YELLOW }),
+                        );
+                    });
+                });
+            });
+    }
+
+    fn render_ai_settings_window(&mut self, ctx: &Context) {
+        if !self.backend.show_ai_settings {
+            return;
+        }
+        self.backend.poll_model_list();
+        let pos = popup_pos(ctx, &mut self.ai_settings_pos, Vec2::new(460.0, 330.0));
+
+        egui::Window::new("ai_settings_dialog")
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(Vec2::new(460.0, 330.0))
+            .frame(
+                Frame::NONE
+                    .fill(Color32::from_rgb(17, 22, 30))
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                    .corner_radius(4.0)
+                    .inner_margin(Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(424.0);
+                drag_popup_title_bar(ui, &mut self.ai_settings_pos, 424.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("AI 设置").size(15.0).color(TokyoNight::FG_STRONG).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.show_ai_settings = false;
+                        }
+                    });
+                });
+                soft_separator(ui);
+                form_label(ui, "OpenAI Base URL");
+                dark_text_input(ui, &mut self.backend.ai_config.base_url, 424.0, false);
+                form_label(ui, "模型");
+                ui.horizontal(|ui| {
+                    self.render_model_picker(ui);
+                    let text = if self.backend.model_list_loading { "获取中" } else { "获取模型" };
+                    if secondary_button(ui, text).clicked() {
+                        self.backend.fetch_available_models();
+                    }
+                });
+                form_label(ui, "API Key");
+                dark_text_input(ui, &mut self.backend.ai_key_input, 424.0, true);
+                ui.add_space(12.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if primary_button(ui, "保存").clicked() { self.backend.save_ai_config(); }
+                    if secondary_button(ui, "清空").clicked() { self.backend.clear_ai_key(); }
+                    if secondary_button(ui, "取消").clicked() { self.backend.show_ai_settings = false; }
+                });
+            });
+    }
+
+    fn render_model_picker(&mut self, ui: &mut Ui) {
+        let popup_id = ui.make_persistent_id("model_picker_popup");
+        let response = dark_dropdown_button(ui, &self.backend.ai_config.model, 326.0);
+        if response.clicked() {
+            ui.memory_mut(|memory| memory.toggle_popup(popup_id));
+        }
+        let popup_open = ui.memory(|memory| memory.is_popup_open(popup_id));
+        if popup_open {
+            let popup_pos = response.rect.left_bottom() + Vec2::new(0.0, 3.0);
+            Area::new(popup_id).order(Order::Foreground).fixed_pos(popup_pos).show(ui.ctx(), |ui| {
+                Frame::NONE
+                    .fill(Color32::from_rgb(13, 17, 23))
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                    .corner_radius(3.0)
+                    .inner_margin(Margin::same(4))
+                    .show(ui, |ui| {
+                        ui.set_min_width(318.0);
+                        let mut models = self.backend.available_models.clone();
+                        if models.is_empty() { models.push(self.backend.ai_config.model.clone()); }
+                        for model in models {
+                            if dark_dropdown_item(ui, &model, self.backend.ai_config.model == model, 310.0).clicked() {
+                                self.backend.set_model_from_list(model);
+                                ui.memory_mut(|memory| memory.close_popup());
+                            }
+                        }
+                    });
+            });
+        }
+    }
+
+    fn render_server_sheet(&mut self, ctx: &Context) {
+        if !self.backend.show_server_form { return; }
+        let pos = popup_pos(ctx, &mut self.server_sheet_pos, Vec2::new(340.0, 300.0));
+
+        egui::Window::new("server_side_sheet")
+            .collapsible(false).resizable(false).title_bar(false).fixed_pos(pos).fixed_size(Vec2::new(340.0, 300.0))
+            .frame(Frame::NONE.fill(Color32::from_rgb(17, 22, 30)).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(14)))
+            .show(ctx, |ui| {
+                ui.set_width(304.0);
+                drag_popup_title_bar(ui, &mut self.server_sheet_pos, 304.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(if self.backend.editing_server.is_some() { "编辑服务器" } else { "添加服务器" }).size(15.0).color(TokyoNight::FG_STRONG).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() { self.backend.cancel_server_form(); }
+                    });
+                });
+                soft_separator(ui);
+                form_label(ui, "名称");
+                dark_text_input(ui, &mut self.backend.server_draft.name, 304.0, false);
+                form_label(ui, "主机");
+                dark_text_input(ui, &mut self.backend.server_draft.host, 304.0, false);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| { form_label(ui, "端口"); dark_text_input(ui, &mut self.backend.server_draft.port, 78.0, false); });
+                    ui.vertical(|ui| { form_label(ui, "用户名"); dark_text_input(ui, &mut self.backend.server_draft.username, 218.0, false); });
+                });
+                form_label(ui, "密码");
+                dark_text_input(ui, &mut self.backend.server_draft.password, 304.0, true);
+                ui.add_space(10.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if primary_button(ui, if self.backend.editing_server.is_some() { "保存" } else { "添加" }).clicked() { self.backend.save_server_from_draft(); }
+                    if secondary_button(ui, "取消").clicked() { self.backend.cancel_server_form(); }
+                });
+            });
+    }
+
+    fn render_tunnel_dialog(&mut self, ctx: &Context) {
+        if !self.backend.show_tunnel_dialog { return; }
+        let pos = popup_pos(ctx, &mut self.tunnel_pos, Vec2::new(340.0, 210.0));
+
+        egui::Window::new("tunnel_dialog")
+            .collapsible(false).resizable(false).title_bar(false).fixed_pos(pos).fixed_size(Vec2::new(340.0, 210.0))
+            .frame(Frame::NONE.fill(Color32::from_rgb(17, 22, 30)).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(14)))
+            .show(ctx, |ui| {
+                ui.set_width(304.0);
+                drag_popup_title_bar(ui, &mut self.tunnel_pos, 304.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("端口隧道").size(15.0).color(TokyoNight::FG_STRONG).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() { self.backend.show_tunnel_dialog = false; }
+                    });
+                });
+                soft_separator(ui);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| { form_label(ui, "本地端口"); dark_text_input(ui, &mut self.backend.tunnel_draft.local_port, 88.0, false); });
+                    ui.vertical(|ui| { form_label(ui, "远程主机"); dark_text_input(ui, &mut self.backend.tunnel_draft.remote_host, 128.0, false); });
+                    ui.vertical(|ui| { form_label(ui, "远程端口"); dark_text_input(ui, &mut self.backend.tunnel_draft.remote_port, 72.0, false); });
+                });
+                ui.add_space(12.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if self.backend.tunnel_active {
+                        if primary_button(ui, "停止").clicked() { self.backend.stop_tunnel(); }
+                    } else if primary_button(ui, "启动").clicked() { self.backend.start_tunnel(); }
+                    if secondary_button(ui, "取消").clicked() { self.backend.show_tunnel_dialog = false; }
+                });
+            });
+    }
+
+    fn render_command_dialog(&mut self, ctx: &Context) {
+        if !self.backend.show_command_dialog {
+            return;
+        }
+
+        let Some(suggestion) = self.backend.pending_suggestion.clone() else {
+            self.backend.show_command_dialog = false;
+            return;
+        };
+
+        let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(620.0, 430.0));
+        egui::Window::new("command_dialog")
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(Vec2::new(620.0, 430.0))
+            .frame(
+                Frame::NONE
+                    .fill(TokyoNight::ELEVATED)
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                    .corner_radius(4.0)
+                    .inner_margin(Margin::same(20)),
+            )
+            .show(ctx, |ui| {
+                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 580.0);
+                ui.label(
+                    RichText::new("命令确认")
+                        .size(11.0)
+                        .monospace()
+                        .color(TokyoNight::BLUE)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new("执行前确认命令")
+                        .size(20.0)
+                        .monospace()
+                        .color(TokyoNight::FG_STRONG)
+                        .strong(),
+                );
+                ui.add_space(10.0);
+                info_block(ui, "说明", &suggestion.explanation, TokyoNight::LINE, TokyoNight::SURFACE1);
+                ui.add_space(8.0);
+                let risk_color = if suggestion.risk_level == "high" {
+                    TokyoNight::RED
+                } else {
+                    TokyoNight::YELLOW
+                };
+                info_block(
+                    ui,
+                    "风险",
+                    &format!("{} | {} | {}", suggestion.risk_level, suggestion.risk_note, suggestion.interactive_note),
+                    risk_color,
+                    Color32::from_rgba_unmultiplied(210, 153, 34, 24),
+                );
+                ui.add_space(12.0);
+                ui.label(RichText::new("命令").size(12.0).color(TokyoNight::COMMENT));
+                dark_text_input(ui, &mut self.backend.editable_command, 580.0, false);
+                ui.add_space(14.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if primary_button(ui, "执行").clicked() {
+                        if let Some(index) = self.backend.selected_server {
+                            if let Some(terminal) = self.terminal_pages.get(index) {
+                                self.backend.execute_pending_command(terminal);
+                            }
+                        }
+                    }
+                    if secondary_button(ui, "取消").clicked() {
+                        self.backend.cancel_pending_command();
+                    }
+                });
+            });
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.sync_terminal_pages();
+        for terminal in &mut self.terminal_pages {
+            terminal.poll_events(ctx);
+        }
+        if self.backend.poll_ai_events() {
+            ctx.request_repaint();
+        }
+        self.backend.poll_server_status();
+        self.render_title_bar(ctx);
+        self.render_status_bar(ctx);
+        self.render_shell(ctx);
+        self.render_server_sheet(ctx);
+        self.render_tunnel_dialog(ctx);
+        self.render_ai_settings_window(ctx);
+        self.render_command_dialog(ctx);
+    }
+}
+
+fn apply_tokyo_theme(ctx: &Context) {
+    let mut style = (*ctx.style()).clone();
+    style.visuals.dark_mode = true;
+    style.visuals.panel_fill = TokyoNight::BG;
+    style.visuals.window_fill = TokyoNight::SURFACE1;
+    style.visuals.extreme_bg_color = TokyoNight::BG_DARK;
+    style.visuals.faint_bg_color = TokyoNight::SURFACE1;
+    style.visuals.widgets.inactive.bg_fill = TokyoNight::SURFACE2;
+    style.visuals.widgets.inactive.weak_bg_fill = TokyoNight::INPUT;
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, TokyoNight::LINE);
+    style.visuals.widgets.hovered.bg_fill = TokyoNight::BG_HL;
+    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, TokyoNight::LINE_HOVER);
+    style.visuals.widgets.active.bg_fill = TokyoNight::ACTIVE;
+    style.visuals.widgets.active.bg_stroke = Stroke::new(1.0, TokyoNight::BLUE);
+    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TokyoNight::FG);
+    style.visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(88, 166, 255, 38);
+    style.visuals.selection.stroke = Stroke::new(1.0, TokyoNight::BLUE);
+    style.visuals.hyperlink_color = TokyoNight::CYAN;
+    style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+    style.spacing.button_padding = Vec2::new(8.0, 4.0);
+    ctx.set_style(style);
+}
+
+fn install_fonts(ctx: &Context) {
+    let mut fonts = FontDefinitions::default();
+    if let Ok(data) = std::fs::read(r"C:\Windows\Fonts\CascadiaMono.ttf") {
+        fonts.font_data.insert(
+            "cascadia-mono".into(),
+            std::sync::Arc::new(FontData::from_owned(data)),
+        );
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .insert(0, "cascadia-mono".into());
+    } else if let Ok(data) = std::fs::read(r"C:\Windows\Fonts\consola.ttf") {
+        fonts.font_data.insert(
+            "consolas".into(),
+            std::sync::Arc::new(FontData::from_owned(data)),
+        );
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .insert(0, "consolas".into());
+    }
+    if let Ok(data) = std::fs::read(r"C:\Windows\Fonts\msyh.ttc") {
+        fonts.font_data.insert(
+            "microsoft-yahei".into(),
+            std::sync::Arc::new(FontData::from_owned(data)),
+        );
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, "microsoft-yahei".into());
+    }
+    ctx.set_fonts(fonts);
+}
+
+fn tab_chip(ui: &mut Ui, text: &str, active: bool) {
+    Frame::NONE
+        .fill(if active {
+            Color32::from_rgb(24, 30, 42)
+        } else {
+            Color32::from_rgb(23, 28, 38)
+        })
+        .stroke(Stroke::new(
+            1.0,
+            if active {
+                Color32::from_rgba_unmultiplied(88, 166, 255, 105)
+            } else {
+                Color32::from_rgba_unmultiplied(88, 96, 112, 55)
+            },
+        ))
+        .corner_radius(3.0)
+        .inner_margin(Margin::symmetric(9, 3))
+        .show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                let dot_color = if active {
+                    TokyoNight::GREEN
+                } else {
+                    TokyoNight::MUTED
+                };
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 8.0), Sense::hover());
+                ui.painter().rect_stroke(
+                    rect.shrink(1.5),
+                    1.0,
+                    Stroke::new(1.1, dot_color),
+                    egui::StrokeKind::Outside,
+                );
+                ui.label(
+                    RichText::new(text)
+                        .size(12.0)
+                        .color(if active {
+                            TokyoNight::FG_STRONG
+                        } else {
+                            TokyoNight::COMMENT
+                        })
+                        .strong(),
+                );
+            });
+        });
+}
+
+fn icon_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
+    ui.add_sized(
+        [36.0, 36.0],
+        Button::new(RichText::new(text).size(13.0)).frame(false),
+    )
+    .on_hover_text(tooltip)
+}
+
+fn window_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 30.0), Sense::click());
+    let hovered = response.hovered();
+    let color = if hovered {
+        if text == "x" {
+            TokyoNight::RED
+        } else {
+            TokyoNight::FG_STRONG
+        }
+    } else {
+        TokyoNight::FG
+    };
+    let stroke = Stroke::new(1.35, color);
+    let center = rect.center();
+    match text {
+        "-" => {
+            ui.painter().line_segment(
+                [
+                    egui::pos2(center.x - 5.5, center.y + 0.5),
+                    egui::pos2(center.x + 5.5, center.y + 0.5),
+                ],
+                stroke,
+            );
+        }
+        "[]" => {
+            let icon = Rect::from_center_size(center, Vec2::new(10.0, 10.0));
+            ui.painter()
+                .rect_stroke(icon, 0.0, stroke, egui::StrokeKind::Outside);
+        }
+        "x" => {
+            ui.painter().line_segment(
+                [
+                    egui::pos2(center.x - 5.0, center.y - 5.0),
+                    egui::pos2(center.x + 5.0, center.y + 5.0),
+                ],
+                stroke,
+            );
+            ui.painter().line_segment(
+                [
+                    egui::pos2(center.x + 5.0, center.y - 5.0),
+                    egui::pos2(center.x - 5.0, center.y + 5.0),
+                ],
+                stroke,
+            );
+        }
+        _ => {
+            ui.painter().text(
+                center,
+                Align2::CENTER_CENTER,
+                text,
+                egui::FontId::proportional(13.0),
+                color,
+            );
+        }
+    }
+    response.on_hover_text(tooltip)
+}
+
+fn compact_transfer_name(name: &str) -> String {
+    const MAX_CHARS: usize = 16;
+    if name.chars().count() <= MAX_CHARS {
+        return name.to_string();
+    }
+    let head: String = name.chars().take(10).collect();
+    let tail: String = name
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    format!("{head}..{tail}")
+}
+fn add_server_button(ui: &mut Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 30.0), Sense::click());
+    let color = if response.hovered() {
+        TokyoNight::BLUE
+    } else {
+        TokyoNight::FG_STRONG
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        "+",
+        egui::FontId::proportional(18.0),
+        color,
+    );
+    response.on_hover_text("添加服务器")
+}
+
+fn glyph_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(28.0, 24.0), Sense::click());
+    let color = if response.hovered() {
+        TokyoNight::FG_STRONG
+    } else {
+        TokyoNight::COMMENT
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(14.0),
+        color,
+    );
+    response.on_hover_text(tooltip)
+}
+
+fn server_action_button(ui: &mut Ui, text: &str, tooltip: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
+    let color = if response.hovered() {
+        if text == "x" {
+            TokyoNight::RED
+        } else {
+            TokyoNight::FG_STRONG
+        }
+    } else {
+        TokyoNight::COMMENT
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(12.0),
+        color,
+    );
+    response.on_hover_text(tooltip)
+}
+
+fn form_label(ui: &mut Ui, text: &str) {
+    ui.add_space(2.0);
+    ui.label(RichText::new(text).size(11.5).color(TokyoNight::COMMENT));
+}
+
+fn metric_bar(ui: &mut Ui, label: &str, value: Option<f32>) {
+    let Some(value) = value else {
+        return;
+    };
+    let width = ui.available_width().max(1.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 17.0), Sense::hover());
+    let label_width = 34.0;
+    let value_width = 38.0;
+    let bar_rect = Rect::from_min_max(
+        egui::pos2(rect.min.x + label_width, rect.center().y - 2.0),
+        egui::pos2(rect.max.x - value_width, rect.center().y + 2.0),
+    );
+    let fill_width = bar_rect.width() * (value / 100.0).clamp(0.0, 1.0);
+    let fill_rect = Rect::from_min_size(bar_rect.min, Vec2::new(fill_width, bar_rect.height()));
+    ui.painter().text(
+        egui::pos2(rect.min.x, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(10.5),
+        TokyoNight::COMMENT,
+    );
+    ui.painter()
+        .rect_filled(bar_rect, 2.0, Color32::from_rgb(28, 34, 45));
+    ui.painter()
+        .rect_filled(fill_rect, 2.0, Color32::from_rgb(72, 111, 158));
+    ui.painter().text(
+        egui::pos2(rect.max.x, rect.center().y),
+        Align2::RIGHT_CENTER,
+        format!("{value:.0}%"),
+        egui::FontId::monospace(10.0),
+        TokyoNight::FG,
+    );
+}
+
+fn compact_pair(ui: &mut Ui, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).size(10.5).color(TokyoNight::COMMENT));
+        ui.label(
+            RichText::new(value)
+                .size(10.5)
+                .color(TokyoNight::FG)
+                .monospace(),
+        );
+    });
+}
+
+fn popup_pos(ctx: &Context, stored: &mut Option<Pos2>, size: Vec2) -> Pos2 {
+    *stored.get_or_insert_with(|| {
+        let rect = ctx.screen_rect();
+        Pos2::new(
+            rect.center().x - size.x * 0.5,
+            rect.center().y - size.y * 0.5,
+        )
+    })
+}
+
+fn drag_popup_title_bar(ui: &mut Ui, stored: &mut Option<Pos2>, width: f32) {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::drag());
+    if response.dragged() {
+        let delta = ui.input(|input| input.pointer.delta());
+        if let Some(pos) = stored {
+            pos.x += delta.x;
+            pos.y += delta.y;
+        }
+    }
+    ui.painter().rect_filled(rect, 0.0, Color32::TRANSPARENT);
+}
+
+fn dark_text_input(ui: &mut Ui, text: &mut String, width: f32, password: bool) -> egui::Response {
+    let edit = TextEdit::singleline(text)
+        .desired_width(width)
+        .text_color(TokyoNight::FG_STRONG)
+        .background_color(TokyoNight::INPUT)
+        .password(password);
+    ui.add_sized([width, 28.0], edit)
+}
+fn dark_dropdown_button(ui: &mut Ui, text: &str, width: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+    let stroke = if response.hovered() {
+        Stroke::new(1.0, TokyoNight::BLUE)
+    } else {
+        Stroke::new(1.0, TokyoNight::LINE)
+    };
+    ui.painter()
+        .rect_filled(rect, 3.0, Color32::from_rgb(13, 17, 23));
+    ui.painter()
+        .rect_stroke(rect, 3.0, stroke, egui::StrokeKind::Outside);
+    ui.painter().text(
+        egui::pos2(rect.min.x + 8.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(12.0),
+        TokyoNight::FG_STRONG,
+    );
+    ui.painter().text(
+        egui::pos2(rect.max.x - 12.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        "v",
+        egui::FontId::proportional(13.0),
+        TokyoNight::COMMENT,
+    );
+    response
+}
+
+fn dark_dropdown_item(ui: &mut Ui, text: &str, selected: bool, width: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 24.0), Sense::click());
+    let fill = if selected {
+        Color32::from_rgb(22, 32, 48)
+    } else if response.hovered() {
+        Color32::from_rgb(18, 24, 34)
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(rect, 2.0, fill);
+    ui.painter().text(
+        egui::pos2(rect.min.x + 7.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(12.0),
+        if selected {
+            TokyoNight::BLUE
+        } else {
+            TokyoNight::FG
+        },
+    );
+    response
+}
+
+fn primary_button(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.add_sized(
+        [64.0, 28.0],
+        Button::new(RichText::new(text).size(12.0).color(TokyoNight::FG_STRONG))
+            .fill(Color32::from_rgb(35, 70, 120))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(72, 112, 170))),
+    )
+}
+
+fn secondary_button(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.add_sized(
+        [64.0, 28.0],
+        Button::new(RichText::new(text).size(12.0).color(TokyoNight::COMMENT))
+            .fill(TokyoNight::SURFACE2)
+            .stroke(Stroke::new(1.0, TokyoNight::LINE)),
+    )
+}
+
+fn soft_separator(ui: &mut Ui) {
+    let width = ui.available_width().max(1.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 1.0), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 0.0, Color32::from_rgb(35, 43, 55));
+    ui.add_space(8.0);
+}
+
+fn file_table_header_light(ui: &mut Ui, text: &str, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, FileManagerLight::HEADER);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.max.x, rect.min.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, FileManagerLight::BORDER),
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, FileManagerLight::BORDER),
+    );
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(13.0),
+        FileManagerLight::TEXT,
+    );
+}
+
+fn file_table_cell_light(
+    ui: &mut Ui,
+    text: impl Into<String>,
+    width: f32,
+    row_index: usize,
+    primary: bool,
+    selected: bool,
+) -> egui::Response {
+    let text = text.into();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::click());
+    let fill = if selected {
+        FileManagerLight::ROW_SELECTED
+    } else if response.hovered() {
+        FileManagerLight::ROW_HOVER
+    } else if row_index % 2 == 0 {
+        FileManagerLight::BG
+    } else {
+        FileManagerLight::ROW_ALT
+    };
+    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
+    );
+    ui.painter().text(
+        egui::pos2(rect.min.x + if primary { 8.0 } else { 10.0 }, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(12.5),
+        FileManagerLight::TEXT,
+    );
+    response
+}
+
+enum FileToolIcon {
+    NewFolder,
+    Upload,
+    Download,
+    Delete,
+    Refresh,
+    Parent,
+}
+
+fn file_toolbar_icon_button(ui: &mut Ui, icon: FileToolIcon, tooltip: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
+    let color = if response.hovered() {
+        TokyoNight::BLUE
+    } else {
+        FileManagerLight::ICON
+    };
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect.shrink(1.0), 2.0, Color32::from_rgb(24, 30, 40));
+    }
+    match icon {
+        FileToolIcon::NewFolder => paint_new_folder_tool(ui, rect.center(), color),
+        FileToolIcon::Upload => paint_transfer_tool(ui, rect.center(), color, true),
+        FileToolIcon::Download => paint_transfer_tool(ui, rect.center(), color, false),
+        FileToolIcon::Delete => paint_delete_tool(ui, rect.center(), color),
+        FileToolIcon::Refresh => paint_refresh_tool(ui, rect.center(), color),
+        FileToolIcon::Parent => paint_parent_tool(ui, rect.center(), color),
+    }
+    response.on_hover_text(tooltip)
+}
+
+fn file_tree_row_v3(
+    ui: &mut Ui,
+    expander: &str,
+    text: &str,
+    selected: bool,
+    depth: usize,
+) -> egui::Response {
+    let width = ui.available_width().max(1.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+    let fill = if selected {
+        FileManagerLight::ROW_SELECTED
+    } else if response.hovered() {
+        FileManagerLight::ROW_HOVER
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(rect, 0.0, fill);
+    let indent = depth as f32 * 24.0;
+    ui.painter().text(
+        egui::pos2(rect.min.x + 4.0 + indent, rect.center().y),
+        Align2::LEFT_CENTER,
+        expander,
+        egui::FontId::proportional(12.0),
+        FileManagerLight::ICON,
+    );
+    ui.painter().text(
+        egui::pos2(rect.min.x + 28.0 + indent, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(12.5),
+        FileManagerLight::TEXT,
+    );
+    response
+}
+
+fn file_table_name_cell_v3(
+    ui: &mut Ui,
+    name: &str,
+    width: f32,
+    row_index: usize,
+    is_dir: bool,
+    selected: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::click());
+    let fill = if selected {
+        FileManagerLight::ROW_SELECTED
+    } else if response.hovered() {
+        FileManagerLight::ROW_HOVER
+    } else if row_index % 2 == 0 {
+        FileManagerLight::BG
+    } else {
+        FileManagerLight::ROW_ALT
+    };
+    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
+    );
+    let icon_pos = egui::pos2(rect.min.x + 8.0, rect.center().y - 6.0);
+    if is_dir {
+        paint_folder_icon(ui, icon_pos);
+    } else {
+        paint_file_icon(ui, icon_pos);
+    }
+    ui.painter().text(
+        egui::pos2(rect.min.x + 38.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        name,
+        egui::FontId::proportional(12.5),
+        FileManagerLight::TEXT,
+    );
+    response
+}
+
+fn file_parent_row_cell_v3(ui: &mut Ui, width: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::click());
+    let fill = if response.hovered() {
+        FileManagerLight::ROW_HOVER
+    } else {
+        FileManagerLight::BG
+    };
+    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
+    );
+    paint_folder_icon(ui, egui::pos2(rect.min.x + 8.0, rect.center().y - 6.0));
+    ui.painter().text(
+        egui::pos2(rect.min.x + 38.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        "..",
+        egui::FontId::proportional(12.5),
+        FileManagerLight::TEXT,
+    );
+    response
+}
+
+fn file_new_dir_row_cell_v3(ui: &mut Ui, value: &mut String, width: f32) -> egui::Response {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 0.0, FileManagerLight::ROW_SELECTED);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
+    );
+    paint_folder_icon(ui, egui::pos2(rect.min.x + 8.0, rect.center().y - 6.0));
+    let input_rect = Rect::from_min_max(
+        egui::pos2(rect.min.x + 36.0, rect.min.y + 3.0),
+        egui::pos2(rect.max.x - 8.0, rect.max.y - 3.0),
+    );
+    ui.allocate_new_ui(UiBuilder::new().max_rect(input_rect), |ui| {
+        ui.add_sized(
+            [input_rect.width(), input_rect.height()],
+            TextEdit::singleline(value)
+                .desired_width(input_rect.width())
+                .font(egui::TextStyle::Small)
+                .text_color(FileManagerLight::TEXT)
+                .background_color(Color32::from_rgb(11, 15, 21))
+                .hint_text("新建文件夹"),
+        )
+    })
+    .inner
+}
+
+fn file_new_dir_actions_cell_v3(ui: &mut Ui, width: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::click());
+    ui.painter()
+        .rect_filled(rect, 0.0, FileManagerLight::ROW_SELECTED);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y),
+            egui::pos2(rect.max.x, rect.max.y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(28, 35, 45)),
+    );
+    paint_check_tool(
+        ui,
+        egui::pos2(rect.min.x + 18.0, rect.center().y),
+        FileManagerLight::ICON,
+    );
+    response
+}
+
+fn paint_folder_icon(ui: &mut Ui, pos: Pos2) {
+    let painter = ui.painter();
+    let tab = Rect::from_min_size(pos + Vec2::new(1.0, 1.0), Vec2::new(8.0, 4.0));
+    let body = Rect::from_min_size(pos + Vec2::new(0.0, 4.5), Vec2::new(19.0, 12.0));
+    painter.rect_filled(tab, 1.0, Color32::from_rgb(166, 122, 52));
+    painter.rect_filled(body, 1.5, Color32::from_rgb(195, 142, 62));
+    painter.rect_stroke(body, 1.5, Stroke::new(1.0, Color32::from_rgb(112, 86, 46)), egui::StrokeKind::Outside);
+}
+
+fn paint_file_icon(ui: &mut Ui, pos: Pos2) {
+    let painter = ui.painter();
+    let body = Rect::from_min_size(pos + Vec2::new(2.0, 0.0), Vec2::new(14.0, 17.0));
+    painter.rect_filled(body, 0.5, Color32::from_rgb(24, 30, 40));
+    painter.rect_stroke(body, 0.5, Stroke::new(1.0, Color32::from_rgb(115, 125, 138)), egui::StrokeKind::Outside);
+    painter.line_segment(
+        [
+            egui::pos2(body.max.x - 5.0, body.min.y),
+            egui::pos2(body.max.x, body.min.y + 5.0),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(115, 125, 138)),
+    );
+}
+
+fn paint_new_folder_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let painter = ui.painter();
+    let stroke = Stroke::new(1.45, color);
+    let left = center.x - 8.0;
+    let top = center.y - 6.0;
+    let right = center.x + 8.0;
+    let bottom = center.y + 6.5;
+    let mid = center.y - 2.0;
+    painter.line_segment([egui::pos2(left, top + 2.0), egui::pos2(left, bottom)], stroke);
+    painter.line_segment([egui::pos2(left, bottom), egui::pos2(right, bottom)], stroke);
+    painter.line_segment([egui::pos2(right, bottom), egui::pos2(right, mid)], stroke);
+    painter.line_segment([egui::pos2(right, mid), egui::pos2(center.x - 1.0, mid)], stroke);
+    painter.line_segment([egui::pos2(center.x - 1.0, mid), egui::pos2(center.x - 3.0, top + 1.0)], stroke);
+    painter.line_segment([egui::pos2(center.x - 3.0, top + 1.0), egui::pos2(left, top + 1.0)], stroke);
+    ui.painter().line_segment(
+        [egui::pos2(center.x + 3.5, center.y - 7.0), egui::pos2(center.x + 3.5, center.y - 1.0)],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [egui::pos2(center.x + 0.5, center.y - 4.0), egui::pos2(center.x + 6.5, center.y - 4.0)],
+        stroke,
+    );
+}
+
+fn paint_transfer_tool(ui: &mut Ui, center: Pos2, color: Color32, upload: bool) {
+    let painter = ui.painter();
+    let stroke = Stroke::new(1.45, color);
+    let tray_y = center.y + 6.0;
+    painter.line_segment(
+        [egui::pos2(center.x - 7.0, tray_y), egui::pos2(center.x + 7.0, tray_y)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(center.x - 7.0, tray_y), egui::pos2(center.x - 7.0, tray_y - 4.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(center.x + 7.0, tray_y), egui::pos2(center.x + 7.0, tray_y - 4.0)],
+        stroke,
+    );
+    let top = if upload { center.y - 8.0 } else { center.y - 4.0 };
+    let bottom = if upload { center.y + 3.0 } else { center.y + 7.0 };
+    painter.line_segment([egui::pos2(center.x, top), egui::pos2(center.x, bottom)], stroke);
+    if upload {
+        painter.line_segment([egui::pos2(center.x, top), egui::pos2(center.x - 5.0, top + 5.0)], stroke);
+        painter.line_segment([egui::pos2(center.x, top), egui::pos2(center.x + 5.0, top + 5.0)], stroke);
+    } else {
+        painter.line_segment([egui::pos2(center.x, bottom), egui::pos2(center.x - 5.0, bottom - 5.0)], stroke);
+        painter.line_segment([egui::pos2(center.x, bottom), egui::pos2(center.x + 5.0, bottom - 5.0)], stroke);
+    }
+}
+
+fn paint_delete_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let painter = ui.painter();
+    let stroke = Stroke::new(1.45, color);
+    painter.line_segment(
+        [egui::pos2(center.x - 7.0, center.y - 5.0), egui::pos2(center.x + 7.0, center.y - 5.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(center.x - 3.0, center.y - 8.0), egui::pos2(center.x + 3.0, center.y - 8.0)],
+        stroke,
+    );
+    let body = Rect::from_min_max(
+        egui::pos2(center.x - 5.5, center.y - 3.0),
+        egui::pos2(center.x + 5.5, center.y + 8.0),
+    );
+    painter.rect_stroke(body, 1.0, stroke, egui::StrokeKind::Outside);
+    painter.line_segment(
+        [egui::pos2(center.x - 2.0, center.y), egui::pos2(center.x - 2.0, center.y + 5.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(center.x + 2.0, center.y), egui::pos2(center.x + 2.0, center.y + 5.0)],
+        stroke,
+    );
+}
+
+fn paint_check_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.45, color);
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 6.0, center.y),
+            egui::pos2(center.x - 1.5, center.y + 5.0),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(center.x - 1.5, center.y + 5.0),
+            egui::pos2(center.x + 7.0, center.y - 6.0),
+        ],
+        stroke,
+    );
+}
+
+fn paint_refresh_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let painter = ui.painter();
+    let stroke = Stroke::new(1.45, color);
+    let r = 6.5;
+    let points = [
+        egui::pos2(center.x - r, center.y + 0.5),
+        egui::pos2(center.x - r + 1.0, center.y - 3.0),
+        egui::pos2(center.x - 3.5, center.y - 6.0),
+        egui::pos2(center.x + 1.0, center.y - 6.5),
+        egui::pos2(center.x + 5.0, center.y - 4.0),
+    ];
+    for pair in points.windows(2) {
+        painter.line_segment([pair[0], pair[1]], stroke);
+    }
+    painter.line_segment(
+        [
+            egui::pos2(center.x + 5.0, center.y - 4.0),
+            egui::pos2(center.x + 5.0, center.y - 8.0),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(center.x + 5.0, center.y - 4.0),
+            egui::pos2(center.x + 9.0, center.y - 4.0),
+        ],
+        stroke,
+    );
+    let points = [
+        egui::pos2(center.x + r, center.y - 0.5),
+        egui::pos2(center.x + r - 1.0, center.y + 3.0),
+        egui::pos2(center.x + 3.5, center.y + 6.0),
+        egui::pos2(center.x - 1.0, center.y + 6.5),
+        egui::pos2(center.x - 5.0, center.y + 4.0),
+    ];
+    for pair in points.windows(2) {
+        painter.line_segment([pair[0], pair[1]], stroke);
+    }
+    painter.line_segment(
+        [
+            egui::pos2(center.x - 5.0, center.y + 4.0),
+            egui::pos2(center.x - 5.0, center.y + 8.0),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(center.x - 5.0, center.y + 4.0),
+            egui::pos2(center.x - 9.0, center.y + 4.0),
+        ],
+        stroke,
+    );
+}
+
+fn paint_parent_tool(ui: &mut Ui, center: Pos2, color: Color32) {
+    let painter = ui.painter();
+    let stroke = Stroke::new(1.45, color);
+    painter.line_segment(
+        [egui::pos2(center.x, center.y - 8.0), egui::pos2(center.x, center.y + 7.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(center.x, center.y - 8.0), egui::pos2(center.x - 6.0, center.y - 2.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [egui::pos2(center.x, center.y - 8.0), egui::pos2(center.x + 6.0, center.y - 2.0)],
+        stroke,
+    );
+}
+
+fn info_block(ui: &mut Ui, label: &str, body: &str, border: Color32, fill: Color32) {
+    Frame::NONE
+        .fill(fill)
+        .stroke(Stroke::new(1.0, border))
+        .corner_radius(6.0)
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(label)
+                    .size(11.0)
+                    .monospace()
+                    .color(TokyoNight::COMMENT)
+                    .strong(),
+            );
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(body)
+                    .size(12.0)
+                    .monospace()
+                    .color(TokyoNight::FG),
+            );
+        });
+}
+
+fn sidebar_action_row(ui: &mut Ui, icon: &str, title: &str, description: &str) -> egui::Response {
+    let width = ui.available_width().max(1.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
+    let text_color = if response.hovered() {
+        TokyoNight::BLUE
+    } else {
+        TokyoNight::FG_STRONG
+    };
+    let muted_color = if response.hovered() {
+        Color32::from_rgb(124, 169, 255)
+    } else {
+        TokyoNight::COMMENT
+    };
+    let painter = ui.painter();
+    let icon_pos = egui::pos2(rect.min.x + 8.0, rect.center().y);
+    let title_pos = egui::pos2(rect.min.x + 28.0, rect.center().y);
+    let desc_pos = egui::pos2(rect.max.x - 8.0, rect.center().y);
+
+    painter.text(
+        icon_pos,
+        Align2::LEFT_CENTER,
+        icon,
+        egui::FontId::proportional(12.0),
+        muted_color,
+    );
+    painter.text(
+        title_pos,
+        Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(12.0),
+        text_color,
+    );
+    painter.text(
+        desc_pos,
+        Align2::RIGHT_CENTER,
+        description,
+        egui::FontId::proportional(10.5),
+        muted_color,
+    );
+
+    response
+}
+
+fn main() -> Result<(), eframe::Error> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1320.0, 860.0])
+            .with_min_inner_size([1120.0, 720.0])
+            .with_decorations(false)
+            .with_title("AI 运维助手"),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "AI 运维助手",
+        options,
+        Box::new(|cc| Ok(Box::new(App::new(cc)))),
+    )
+}

@@ -1,0 +1,1284 @@
+use ai_engine::config::{AiEngineConfig, ProviderConfig};
+use ai_engine::engine::AiEngine;
+use ai_engine::fetch_model_ids;
+use ai_engine::models::{CommandSuggestionData, TerminalAgentContext};
+use ai_engine::store::AiStore;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::remote_files::{
+    self, FileTransferDirection, FileTransferEvent, RemoteDirectoryListing, RemoteFileEntry,
+    SftpWorkerRequest, SftpWorkerTx,
+};
+use crate::remote_status::{self, ServerMetrics};
+use crate::terminal::widget::TerminalPanel;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct ServerProfile {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    #[serde(skip)]
+    pub password: String,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct StoredServerProfile {
+    name: String,
+    host: String,
+    port: u16,
+    username: String,
+    password_encrypted: Option<String>,
+}
+
+pub struct ServerDraft {
+    pub name: String,
+    pub host: String,
+    pub port: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl Default for ServerDraft {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            host: String::new(),
+            port: "22".to_string(),
+            username: String::new(),
+            password: String::new(),
+        }
+    }
+}
+
+pub struct TunnelDraft {
+    pub local_port: String,
+    pub remote_host: String,
+    pub remote_port: String,
+}
+
+impl Default for TunnelDraft {
+    fn default() -> Self {
+        Self {
+            local_port: "8080".to_string(),
+            remote_host: "127.0.0.1".to_string(),
+            remote_port: "80".to_string(),
+        }
+    }
+}
+
+pub struct FileManagerState {
+    pub current_path: String,
+    pub entries: Vec<RemoteFileEntry>,
+    pub root_entries: Vec<RemoteFileEntry>,
+    pub selected_entry: Option<RemoteFileEntry>,
+    pub loading: bool,
+    pub creating_dir: bool,
+    pub new_dir_name: String,
+}
+
+impl Default for FileManagerState {
+    fn default() -> Self {
+        Self {
+            current_path: String::new(),
+            entries: Vec::new(),
+            root_entries: Vec::new(),
+            selected_entry: None,
+            loading: false,
+            creating_dir: false,
+            new_dir_name: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TransferProgressState {
+    pub direction: FileTransferDirection,
+    pub file_name: String,
+    pub transferred: u64,
+    pub total: Option<u64>,
+    pub finished: bool,
+    pub failed: bool,
+    pub finished_at: Option<Instant>,
+}
+
+impl TransferProgressState {
+    pub fn ratio(&self) -> Option<f32> {
+        let total = self.total?;
+        if total == 0 {
+            return Some(1.0);
+        }
+        Some((self.transferred as f32 / total as f32).clamp(0.0, 1.0))
+    }
+}
+
+pub struct DesktopBackend {
+    pub servers: Vec<ServerProfile>,
+    pub selected_server: Option<usize>,
+    pub server_search: String,
+    pub show_server_form: bool,
+    pub editing_server: Option<usize>,
+    pub server_draft: ServerDraft,
+    pub show_tunnel_dialog: bool,
+    pub tunnel_draft: TunnelDraft,
+    pub tunnel_active: bool,
+    pub show_ai_settings: bool,
+    pub ai_config: ProviderConfig,
+    pub ai_key_input: String,
+    pub ai_configured: bool,
+    pub ai_busy: bool,
+    pub active_ai_model: String,
+    pub model_list_loading: bool,
+    pub available_models: Vec<String>,
+    pub pending_ai_request: String,
+    pub pending_suggestion: Option<CommandSuggestionData>,
+    pub editable_command: String,
+    pub show_command_dialog: bool,
+    pub file_manager: FileManagerState,
+    file_cache: HashMap<String, RemoteDirectoryListing>,
+    pub server_metrics: Vec<Option<ServerMetrics>>,
+    pub status_message: String,
+    pub transfer_progress: Option<TransferProgressState>,
+    ai_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
+    model_list_rx: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
+    file_rx: Option<mpsc::Receiver<Result<RemoteDirectoryListing, String>>>,
+    transfer_rx: Option<mpsc::Receiver<FileTransferEvent>>,
+    sftp_worker: Option<SftpWorkerTx>,
+    status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
+}
+
+impl DesktopBackend {
+    pub fn new() -> Self {
+        let data_dir = app_data_dir();
+        let store = AiStore::new(data_dir.clone());
+        let ai_config = store.load_provider_config().unwrap_or_default();
+        let ai_configured = ai_config.api_key_encrypted.is_some();
+        let active_ai_model = ai_config.model.clone();
+        let (servers, status_message) = match load_servers(&store, data_dir.join("servers.json")) {
+            Ok(servers) => (servers, "未连接".to_string()),
+            Err(error) => (Vec::new(), format!("加载服务器失败：{error}")),
+        };
+        let server_metrics = vec![None; servers.len()];
+
+        Self {
+            servers,
+            selected_server: None,
+            server_search: String::new(),
+            show_server_form: false,
+            editing_server: None,
+            server_draft: ServerDraft::default(),
+            show_tunnel_dialog: false,
+            tunnel_draft: TunnelDraft::default(),
+            tunnel_active: false,
+            show_ai_settings: false,
+            ai_config,
+            ai_key_input: String::new(),
+            ai_configured,
+            ai_busy: false,
+            active_ai_model,
+            model_list_loading: false,
+            available_models: Vec::new(),
+            pending_ai_request: String::new(),
+            pending_suggestion: None,
+            editable_command: String::new(),
+            show_command_dialog: false,
+            file_manager: FileManagerState::default(),
+            file_cache: HashMap::new(),
+            server_metrics,
+            status_message,
+            transfer_progress: None,
+            ai_rx: None,
+            model_list_rx: None,
+            file_rx: None,
+            transfer_rx: None,
+            sftp_worker: None,
+            status_rx: None,
+        }
+    }
+
+    pub fn sync_server_state(&mut self) {
+        while self.server_metrics.len() < self.servers.len() {
+            self.server_metrics.push(None);
+        }
+        while self.server_metrics.len() > self.servers.len() {
+            self.server_metrics.pop();
+        }
+    }
+
+    pub fn active_server_count(&self, terminals: &[TerminalPanel]) -> usize {
+        terminals.iter().filter(|terminal| terminal.connected).count()
+    }
+
+    pub fn visible_ai_model(&self) -> &str {
+        if self.active_ai_model.trim().is_empty() {
+            &self.ai_config.model
+        } else {
+            &self.active_ai_model
+        }
+    }
+
+    pub fn filtered_servers(&self) -> Vec<(usize, ServerProfile)> {
+        let query = self.server_search.trim().to_lowercase();
+        self.servers
+            .iter()
+            .cloned()
+            .enumerate()
+            .filter(|(_, server)| {
+                query.is_empty()
+                    || server.name.to_lowercase().contains(&query)
+                    || server.host.to_lowercase().contains(&query)
+                    || server.username.to_lowercase().contains(&query)
+            })
+            .collect()
+    }
+
+    pub fn select_server_page(&mut self, index: usize, connected: bool) {
+        if index >= self.servers.len() {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        }
+        if self.selected_server != Some(index) {
+            self.stop_sftp_worker();
+            self.file_cache.clear();
+        }
+        self.selected_server = Some(index);
+        if connected {
+            if self
+                .server_metrics
+                .get(index)
+                .and_then(|metrics| metrics.as_ref())
+                .is_none()
+            {
+                self.refresh_server_metrics(index);
+            }
+            self.refresh_files("/");
+            self.status_message = "已切换服务器".to_string();
+        } else {
+            self.clear_file_manager();
+            self.status_message = "未连接".to_string();
+        }
+    }
+
+    pub fn open_server_form(&mut self) {
+        self.close_popups();
+        self.server_draft = ServerDraft::default();
+        self.editing_server = None;
+        self.show_server_form = true;
+    }
+
+    pub fn open_edit_server_form(&mut self, index: usize) {
+        let Some(server) = self.servers.get(index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        self.close_popups();
+        self.server_draft = ServerDraft {
+            name: server.name.clone(),
+            host: server.host.clone(),
+            port: server.port.to_string(),
+            username: server.username.clone(),
+            password: server.password.clone(),
+        };
+        self.editing_server = Some(index);
+        if self.selected_server != Some(index) {
+            self.stop_sftp_worker();
+            self.file_cache.clear();
+        }
+        self.selected_server = Some(index);
+        self.show_server_form = true;
+    }
+
+    pub fn save_server_from_draft(&mut self) {
+        let host = self.server_draft.host.trim().to_string();
+        let username = self.server_draft.username.trim().to_string();
+        if host.is_empty() || username.is_empty() {
+            self.status_message = "主机和用户名不能为空".to_string();
+            return;
+        }
+
+        let port = match self.server_draft.port.trim().parse::<u16>() {
+            Ok(port) if port > 0 => port,
+            _ => {
+                self.status_message = "端口必须在 1-65535 之间".to_string();
+                return;
+            }
+        };
+
+        let name = if self.server_draft.name.trim().is_empty() {
+            host.clone()
+        } else {
+            self.server_draft.name.trim().to_string()
+        };
+        let server = ServerProfile {
+            name,
+            host,
+            port,
+            username,
+            password: self.server_draft.password.clone(),
+        };
+
+        let old_servers = self.servers.clone();
+        let old_metrics = self.server_metrics.clone();
+        let is_editing = self.editing_server.is_some();
+        let selected_index = if let Some(index) = self.editing_server {
+            if index >= self.servers.len() {
+                self.status_message = "请选择有效服务器".to_string();
+                return;
+            }
+            self.servers[index] = server;
+            if let Some(metrics) = self.server_metrics.get_mut(index) {
+                *metrics = None;
+            }
+            index
+        } else {
+            self.servers.push(server);
+            self.server_metrics.push(None);
+            self.servers.len() - 1
+        };
+
+        if let Err(error) = self.persist_servers() {
+            self.servers = old_servers;
+            self.server_metrics = old_metrics;
+            self.status_message = format!("操作失败：{error}");
+            return;
+        }
+
+        self.selected_server = Some(selected_index);
+        self.server_draft = ServerDraft::default();
+        self.editing_server = None;
+        self.show_server_form = false;
+        self.status_message = if is_editing {
+            "服务器已更新".to_string()
+        } else {
+            "服务器已添加".to_string()
+        };
+    }
+
+    pub fn cancel_server_form(&mut self) {
+        self.server_draft = ServerDraft::default();
+        self.editing_server = None;
+        self.show_server_form = false;
+    }
+
+    pub fn delete_server(&mut self, terminal: &mut TerminalPanel, index: usize) {
+        if index >= self.servers.len() {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        }
+
+        let old_servers = self.servers.clone();
+        let old_metrics = self.server_metrics.clone();
+        let old_selected = self.selected_server;
+        let was_selected = self.selected_server == Some(index);
+        self.servers.remove(index);
+        if index < self.server_metrics.len() {
+            self.server_metrics.remove(index);
+        }
+        self.selected_server = match self.selected_server {
+            Some(selected) if selected == index => None,
+            Some(selected) if selected > index => Some(selected - 1),
+            selected => selected,
+        };
+
+        if let Err(error) = self.persist_servers() {
+            self.servers = old_servers;
+            self.server_metrics = old_metrics;
+            self.selected_server = old_selected;
+            self.status_message = format!("操作失败：{error}");
+            return;
+        }
+
+        if was_selected {
+            terminal.disconnect_and_clear();
+            self.stop_tunnel();
+            self.clear_file_manager();
+            self.show_server_form = false;
+        }
+        self.status_message = "服务器已删除".to_string();
+    }
+
+    pub fn connect_to(&mut self, terminal: &mut TerminalPanel, index: usize) {
+        let Some(server) = self.servers.get(index).cloned() else {
+            return;
+        };
+        self.selected_server = Some(index);
+        self.status_message = format!("正在连接 {}", server.host);
+        terminal.connect(
+            &server.host,
+            server.port,
+            &server.username,
+            &server.password,
+        );
+        self.refresh_server_metrics(index);
+        self.refresh_files("/");
+    }
+
+    pub fn refresh_current_server(&mut self, terminal: &TerminalPanel) {
+        if !terminal.connected {
+            self.status_message = "未连接".to_string();
+            return;
+        }
+        if let Some(index) = self.selected_server {
+            self.refresh_server_metrics(index);
+        }
+        self.refresh_files_current_path();
+        self.status_message = "状态已更新".to_string();
+    }
+
+    pub fn poll_server_status(&mut self) {
+        let Some(rx) = &self.status_rx else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok((index, Ok(metrics))) => {
+                if let Some(slot) = self.server_metrics.get_mut(index) {
+                    *slot = Some(metrics);
+                }
+                self.status_rx = None;
+                self.status_message = "状态已更新".to_string();
+            }
+            Ok((index, Err(error))) => {
+                if let Some(slot) = self.server_metrics.get_mut(index) {
+                    *slot = None;
+                }
+                self.status_rx = None;
+                self.status_message = format!("操作失败：{error}");
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.status_rx = None;
+                self.status_message = "状态已更新".to_string();
+            }
+        }
+    }
+
+    pub fn open_tunnel_dialog(&mut self) {
+        self.close_popups();
+        self.show_tunnel_dialog = true;
+    }
+
+    pub fn open_ai_settings(&mut self) {
+        self.close_popups();
+        self.show_ai_settings = true;
+    }
+
+    fn close_popups(&mut self) {
+        self.show_server_form = false;
+        self.show_tunnel_dialog = false;
+        self.show_ai_settings = false;
+        self.show_command_dialog = false;
+    }
+
+    pub fn refresh_files_current_path(&mut self) {
+        let path = if self.file_manager.current_path.is_empty() {
+            "/".to_string()
+        } else {
+            self.file_manager.current_path.clone()
+        };
+        self.refresh_files_uncached(path);
+    }
+
+    pub fn open_remote_directory(&mut self, path: String) {
+        self.file_manager.selected_entry = None;
+        self.refresh_files(path);
+    }
+
+    pub fn select_remote_entry(&mut self, entry: RemoteFileEntry) {
+        self.file_manager.selected_entry = Some(entry);
+    }
+
+    pub fn delete_selected_remote_entry(&mut self) {
+        let Some(entry) = self.file_manager.selected_entry.clone() else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        self.delete_remote_entry(entry);
+    }
+
+    pub fn upload_local_file(&mut self, local_path: PathBuf) {
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "请先选择服务器".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        let parent_path = if self.file_manager.current_path.is_empty() {
+            "/".to_string()
+        } else {
+            self.file_manager.current_path.clone()
+        };
+        let file_name = local_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .to_string();
+        let total = std::fs::metadata(&local_path)
+            .ok()
+            .map(|metadata| metadata.len());
+        let (tx, rx) = mpsc::channel();
+        self.transfer_rx = Some(rx);
+        self.file_manager.loading = true;
+        self.file_cache.clear();
+        self.transfer_progress = Some(TransferProgressState {
+            direction: FileTransferDirection::Upload,
+            file_name: file_name.clone(),
+            transferred: 0,
+            total,
+            finished: false,
+            failed: false,
+            finished_at: None,
+        });
+        self.status_message = "正在通过 SFTP 上传...".to_string();
+        thread::Builder::new()
+            .name("remote-file-upload".to_string())
+            .spawn(move || {
+                let result = remote_files::upload_file(
+                    server,
+                    parent_path,
+                    local_path,
+                    Some(tx.clone()),
+                );
+                let _ = tx.send(FileTransferEvent::Finished(result));
+            })
+            .ok();
+    }
+
+    pub fn download_selected_remote_file(&mut self, local_path: PathBuf) {
+        let Some(entry) = self.file_manager.selected_entry.clone() else {
+            self.status_message = "请先选择要下载的远程文件".to_string();
+            return;
+        };
+        if entry.is_dir {
+            self.status_message = "暂不支持下载目录，请选择文件".to_string();
+            return;
+        }
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "请先选择服务器".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        self.transfer_rx = Some(rx);
+        self.file_manager.loading = true;
+        self.file_cache.clear();
+        self.transfer_progress = Some(TransferProgressState {
+            direction: FileTransferDirection::Download,
+            file_name: entry.name.clone(),
+            transferred: 0,
+            total: entry.size_bytes,
+            finished: false,
+            failed: false,
+            finished_at: None,
+        });
+        self.status_message = "正在通过 SFTP 下载...".to_string();
+        thread::Builder::new()
+            .name("remote-file-download".to_string())
+            .spawn(move || {
+                let result = remote_files::download_file(
+                    server,
+                    entry.path,
+                    local_path,
+                    entry.name,
+                    entry.size_bytes,
+                    Some(tx.clone()),
+                );
+                let _ = tx.send(FileTransferEvent::Finished(result));
+            })
+            .ok();
+    }
+    pub fn open_parent_directory(&mut self) {
+        let current = if self.file_manager.current_path.is_empty() {
+            "/".to_string()
+        } else {
+            self.file_manager.current_path.clone()
+        };
+        self.refresh_files(remote_files::parent_path(&current));
+    }
+
+    pub fn create_remote_directory(&mut self) {
+        let name = self.file_manager.new_dir_name.trim().to_string();
+        if name.is_empty() {
+            self.status_message = "状态已更新".to_string();
+            return;
+        }
+        if name.contains('/') || name.contains('\\') {
+            self.status_message = "状态已更新".to_string();
+            return;
+        }
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let parent_path = if self.file_manager.current_path.is_empty() {
+            "/".to_string()
+        } else {
+            self.file_manager.current_path.clone()
+        };
+        let (tx, rx) = mpsc::channel();
+        self.file_rx = Some(rx);
+        self.file_manager.loading = true;
+        self.file_cache.clear();
+        self.status_message = "状态已更新".to_string();
+        thread::Builder::new()
+            .name("remote-file-mkdir".to_string())
+            .spawn(move || {
+                let _ = tx.send(remote_files::create_directory(server, parent_path, name));
+            })
+            .ok();
+    }
+
+    pub fn delete_remote_entry(&mut self, entry: RemoteFileEntry) {
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let parent_path = if self.file_manager.current_path.is_empty() {
+            "/".to_string()
+        } else {
+            self.file_manager.current_path.clone()
+        };
+        let (tx, rx) = mpsc::channel();
+        self.file_rx = Some(rx);
+        self.file_manager.loading = true;
+        self.file_cache.clear();
+        self.status_message = "状态已更新".to_string();
+        thread::Builder::new()
+            .name("remote-file-delete".to_string())
+            .spawn(move || {
+                let _ = tx.send(remote_files::delete_path(
+                    server,
+                    parent_path,
+                    entry.path,
+                    entry.is_dir,
+                ));
+            })
+            .ok();
+    }
+
+    #[allow(dead_code)]
+    pub fn rename_remote_entry(&mut self, entry: RemoteFileEntry, new_name: String) {
+        let new_name = new_name.trim().to_string();
+        if new_name.is_empty() {
+            self.status_message = "状态已更新".to_string();
+            return;
+        }
+        if new_name.contains('/') || new_name.contains('\\') {
+            self.status_message = "状态已更新".to_string();
+            return;
+        }
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let parent_path = if self.file_manager.current_path.is_empty() {
+            "/".to_string()
+        } else {
+            self.file_manager.current_path.clone()
+        };
+        let (tx, rx) = mpsc::channel();
+        self.file_rx = Some(rx);
+        self.file_manager.loading = true;
+        self.file_cache.clear();
+        self.status_message = "状态已更新".to_string();
+        thread::Builder::new()
+            .name("remote-file-rename".to_string())
+            .spawn(move || {
+                let _ = tx.send(remote_files::rename_path(
+                    server,
+                    parent_path,
+                    entry.path,
+                    new_name,
+                ));
+            })
+            .ok();
+    }
+
+    pub fn poll_file_manager(&mut self) {
+        self.poll_transfer_progress();
+        let Some(rx) = &self.file_rx else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Ok(listing)) => {
+                let path = listing.path;
+                let entries = listing.entries;
+                let listing_for_cache = RemoteDirectoryListing {
+                    path: path.clone(),
+                    entries: entries.clone(),
+                };
+                self.file_cache.insert(path.clone(), listing_for_cache);
+                if path == "/" {
+                    self.file_manager.root_entries = entries.clone();
+                }
+                self.file_manager.current_path = path;
+                self.file_manager.entries = entries;
+                self.file_manager.selected_entry = None;
+                self.file_manager.loading = false;
+                self.file_manager.creating_dir = false;
+                self.file_manager.new_dir_name.clear();
+                self.file_rx = None;
+                self.status_message = "状态已更新".to_string();
+            }
+            Ok(Err(error)) => {
+                self.file_manager.loading = false;
+                self.file_rx = None;
+                self.status_message = format!("操作失败：{error}");
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.file_manager.loading = false;
+                self.file_rx = None;
+                self.status_message = "状态已更新".to_string();
+            }
+        }
+    }
+
+    fn poll_transfer_progress(&mut self) {
+        let Some(rx) = &self.transfer_rx else {
+            if self
+                .transfer_progress
+                .as_ref()
+                .and_then(|progress| progress.finished_at)
+                .is_some_and(|finished_at| finished_at.elapsed() > Duration::from_secs(2))
+            {
+                self.transfer_progress = None;
+            }
+            return;
+        };
+        let mut finished = None;
+        while let Ok(event) = rx.try_recv() {
+            match event {
+                FileTransferEvent::Progress {
+                    direction,
+                    file_name,
+                    transferred,
+                    total,
+                } => {
+                    self.transfer_progress = Some(TransferProgressState {
+                        direction,
+                        file_name,
+                        transferred,
+                        total,
+                        finished: false,
+                        failed: false,
+                        finished_at: None,
+                    });
+                }
+                FileTransferEvent::Finished(result) => {
+                    finished = Some(result);
+                }
+            }
+        }
+
+        let Some(result) = finished else {
+            return;
+        };
+
+        self.transfer_rx = None;
+        match result {
+            Ok(listing) => {
+                self.apply_file_listing(listing);
+                if let Some(progress) = &mut self.transfer_progress {
+                    if let Some(total) = progress.total {
+                        progress.transferred = total;
+                    }
+                    progress.finished = true;
+                    progress.failed = false;
+                    progress.finished_at = Some(Instant::now());
+                }
+                self.status_message = "SFTP 传输完成".to_string();
+            }
+            Err(error) => {
+                self.file_manager.loading = false;
+                if let Some(progress) = &mut self.transfer_progress {
+                    progress.finished = true;
+                    progress.failed = true;
+                    progress.finished_at = Some(Instant::now());
+                }
+                self.status_message = format!("SFTP 传输失败：{error}");
+            }
+        }
+    }
+
+    fn apply_file_listing(&mut self, listing: RemoteDirectoryListing) {
+        let path = listing.path;
+        let entries = listing.entries;
+        let listing_for_cache = RemoteDirectoryListing {
+            path: path.clone(),
+            entries: entries.clone(),
+        };
+        self.file_cache.insert(path.clone(), listing_for_cache);
+        if path == "/" {
+            self.file_manager.root_entries = entries.clone();
+        }
+        self.file_manager.current_path = path;
+        self.file_manager.entries = entries;
+        self.file_manager.selected_entry = None;
+        self.file_manager.loading = false;
+        self.file_manager.creating_dir = false;
+        self.file_manager.new_dir_name.clear();
+        self.file_rx = None;
+    }
+
+    pub fn start_tunnel(&mut self) {
+        let Some(server_index) = self.selected_server else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+
+        let local_port = match self.tunnel_draft.local_port.trim().parse::<u16>() {
+            Ok(port) if port > 0 => port,
+            _ => {
+                self.status_message = "状态已更新".to_string();
+                return;
+            }
+        };
+        let remote_host = self.tunnel_draft.remote_host.trim();
+        if remote_host.is_empty() {
+            self.status_message = "状态已更新".to_string();
+            return;
+        }
+        let remote_port = match self.tunnel_draft.remote_port.trim().parse::<u16>() {
+            Ok(port) if port > 0 => port,
+            _ => {
+                self.status_message = "状态已更新".to_string();
+                return;
+            }
+        };
+
+        let _ = (server, local_port, remote_host, remote_port);
+        self.tunnel_active = false;
+        self.status_message = "状态已更新".to_string();
+    }
+
+    pub fn stop_tunnel(&mut self) {
+        self.tunnel_active = false;
+        self.status_message = "状态已更新".to_string();
+    }
+
+    pub fn poll_ai_events(&mut self) -> bool {
+        let mut finished = None;
+        if let Some(rx) = &self.ai_rx {
+            if let Ok(result) = rx.try_recv() {
+                finished = Some(result);
+            }
+        }
+
+        let Some(result) = finished else {
+            return false;
+        };
+
+        self.ai_busy = false;
+        self.ai_rx = None;
+        match result {
+            Ok(suggestion) => {
+                self.editable_command = suggestion.command.clone();
+                self.pending_suggestion = Some(suggestion);
+                self.close_popups();
+                self.show_command_dialog = true;
+                self.status_message = "状态已更新".to_string();
+            }
+            Err(error) => {
+                self.status_message = format!("操作失败：{error}");
+            }
+        }
+        true
+    }
+
+    pub fn handle_terminal_submission(&mut self, terminal: &TerminalPanel, input: String) {
+        let input = input.trim().to_string();
+        if input.is_empty() {
+            return;
+        }
+
+        if is_natural_language_request(&input) {
+            if self.ai_busy {
+                self.status_message = "状态已更新".to_string();
+                return;
+            }
+            if !self.ai_configured {
+                self.status_message = "状态已更新".to_string();
+                self.open_ai_settings();
+                return;
+            }
+            self.start_ai_suggestion(input, terminal.output_buffer.clone());
+            return;
+        }
+
+        if !terminal.connected {
+            self.status_message = "状态已更新".to_string();
+            return;
+        }
+        terminal.send_command(&input);
+        self.status_message = "状态已更新".to_string();
+    }
+
+    pub fn execute_pending_command(&mut self, terminal: &TerminalPanel) {
+        let command = self.editable_command.trim().to_string();
+        if command.is_empty() {
+            self.status_message = "状态已更新".to_string();
+        } else if !terminal.connected {
+            self.status_message = "状态已更新".to_string();
+        } else {
+            terminal.send_command(&command);
+            self.status_message = "状态已更新".to_string();
+            self.show_command_dialog = false;
+            self.pending_suggestion = None;
+        }
+    }
+
+    pub fn cancel_pending_command(&mut self) {
+        self.show_command_dialog = false;
+        self.pending_suggestion = None;
+        self.status_message = "状态已更新".to_string();
+    }
+
+    pub fn save_ai_config(&mut self) {
+        let store = AiStore::new(app_data_dir());
+        if !self.ai_key_input.trim().is_empty() {
+            match store.protect_secret(self.ai_key_input.trim()) {
+                Ok(secret) => self.ai_config.api_key_encrypted = Some(secret),
+                Err(error) => {
+                    self.status_message = format!("操作失败：{error}");
+                    return;
+                }
+            }
+        }
+        self.save_ai_config_without_new_key();
+    }
+
+    pub fn clear_ai_key(&mut self) {
+        self.ai_key_input.clear();
+        self.ai_config.api_key_encrypted = None;
+        self.ai_configured = false;
+        self.save_ai_config_without_new_key();
+    }
+
+    pub fn fetch_available_models(&mut self) {
+        let store = AiStore::new(app_data_dir());
+        let config = self.ai_config.clone();
+        let api_key = if !self.ai_key_input.trim().is_empty() {
+            self.ai_key_input.trim().to_string()
+        } else {
+            match store.decrypt_config_api_key(&config) {
+                Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
+                Ok(_) => {
+                    self.status_message = "状态已更新".to_string();
+                    return;
+                }
+                Err(error) => {
+                    self.status_message = format!("操作失败：{error}");
+                    return;
+                }
+            }
+        };
+
+        let (tx, rx) = mpsc::channel();
+        self.model_list_rx = Some(rx);
+        self.model_list_loading = true;
+        self.status_message = "状态已更新".to_string();
+        thread::spawn(move || {
+            let result = match tokio::runtime::Runtime::new() {
+                Ok(runtime) => runtime.block_on(fetch_model_ids(
+                    &config.base_url,
+                    &api_key,
+                    config.timeout_seconds,
+                )),
+                Err(error) => Err(format!("AI 运行时失败：{error}")),
+            };
+            let _ = tx.send(result);
+        });
+    }
+
+    pub fn poll_model_list(&mut self) {
+        let Some(rx) = &self.model_list_rx else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Ok(models)) => {
+                let count = models.len();
+                self.available_models = models;
+                self.model_list_loading = false;
+                self.model_list_rx = None;
+                self.status_message = format!("已获取 {count} 个模型");
+            }
+            Ok(Err(error)) => {
+                self.model_list_loading = false;
+                self.model_list_rx = None;
+                self.status_message = format!("操作失败：{error}");
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.model_list_loading = false;
+                self.model_list_rx = None;
+                self.status_message = "状态已更新".to_string();
+            }
+        }
+    }
+
+    pub fn set_model_from_list(&mut self, model: String) {
+        self.ai_config.model = model.clone();
+        if !self.ai_busy {
+            self.active_ai_model = model;
+        }
+    }
+
+    fn refresh_files(&mut self, path: impl Into<String>) {
+        if self.selected_server.is_none() {
+            self.status_message = "请先选择服务器".to_string();
+            return;
+        }
+        let path = path.into();
+        if let Some(cached) = self.file_cache.get(&path).cloned() {
+            self.file_manager.current_path = cached.path;
+            self.file_manager.entries = cached.entries;
+            self.file_manager.selected_entry = None;
+            self.file_manager.loading = false;
+            if self.file_manager.current_path == "/" {
+                self.file_manager.root_entries = self.file_manager.entries.clone();
+            }
+            return;
+        }
+        let Some(worker) = self.ensure_sftp_worker() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        self.file_rx = Some(rx);
+        self.file_manager.loading = true;
+        self.status_message = "正在加载目录...".to_string();
+        if worker
+            .send(SftpWorkerRequest::List { path, reply: tx })
+            .is_err()
+        {
+            self.stop_sftp_worker();
+            self.file_manager.loading = false;
+            self.status_message = "SFTP 请求发送失败".to_string();
+        }
+    }
+
+    fn refresh_files_uncached(&mut self, path: impl Into<String>) {
+        let path = path.into();
+        self.file_cache.remove(&path);
+        self.refresh_files(path);
+    }
+
+    fn ensure_sftp_worker(&mut self) -> Option<SftpWorkerTx> {
+        if let Some(worker) = &self.sftp_worker {
+            return Some(worker.clone());
+        }
+        let server_index = self.selected_server?;
+        let server = self.servers.get(server_index)?.clone();
+        let worker = remote_files::start_worker(server);
+        self.sftp_worker = Some(worker.clone());
+        Some(worker)
+    }
+
+    fn stop_sftp_worker(&mut self) {
+        if let Some(worker) = self.sftp_worker.take() {
+            let _ = worker.send(SftpWorkerRequest::Shutdown);
+        }
+    }
+
+    fn refresh_server_metrics(&mut self, index: usize) {
+        let Some(server) = self.servers.get(index).cloned() else {
+            self.status_message = "状态已更新".to_string();
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        self.status_rx = Some(rx);
+        self.status_message = "状态已更新".to_string();
+        thread::Builder::new()
+            .name("remote-server-status".to_string())
+            .spawn(move || {
+                let _ = tx.send((index, remote_status::fetch_metrics(server)));
+            })
+            .ok();
+    }
+
+    fn clear_file_manager(&mut self) {
+        self.file_manager = FileManagerState::default();
+        self.file_rx = None;
+        self.file_cache.clear();
+        self.stop_sftp_worker();
+    }
+
+    fn save_ai_config_without_new_key(&mut self) {
+        let store = AiStore::new(app_data_dir());
+        match store.save_provider_config(&self.ai_config) {
+            Ok(()) => {
+                self.ai_configured = self.ai_config.api_key_encrypted.is_some();
+                if !self.ai_busy {
+                    self.active_ai_model = self.ai_config.model.clone();
+                }
+                self.status_message = if self.ai_configured {
+                    "AI 设置已保存".to_string()
+                } else {
+                    "AI Key 未配置".to_string()
+                };
+                self.ai_key_input.clear();
+            }
+            Err(error) => {
+                self.status_message = format!("操作失败：{error}");
+            }
+        }
+    }
+
+    fn persist_servers(&self) -> Result<(), String> {
+        let store = AiStore::new(app_data_dir());
+        let stored = self
+            .servers
+            .iter()
+            .map(|server| {
+                let password_encrypted = if server.password.trim().is_empty() {
+                    None
+                } else {
+                    Some(
+                        store
+                            .protect_secret(&server.password)
+                            .map_err(|error| error.to_string())?,
+                    )
+                };
+                Ok(StoredServerProfile {
+                    name: server.name.clone(),
+                    host: server.host.clone(),
+                    port: server.port,
+                    username: server.username.clone(),
+                    password_encrypted,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let json = serde_json::to_string_pretty(&stored).map_err(|error| error.to_string())?;
+        let path = servers_path();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        std::fs::write(path, json).map_err(|error| error.to_string())
+    }
+
+    fn start_ai_suggestion(&mut self, input: String, terminal_output: String) {
+        let store = AiStore::new(app_data_dir());
+        let config = self.ai_config.clone();
+        let api_key = match store.decrypt_config_api_key(&config) {
+            Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
+            Ok(_) => {
+                self.ai_configured = false;
+                self.open_ai_settings();
+                self.status_message = "状态已更新".to_string();
+                return;
+            }
+            Err(error) => {
+                self.status_message = format!("操作失败：{error}");
+                return;
+            }
+        };
+
+        let request = input.clone();
+        let (tx, rx) = mpsc::channel();
+        self.ai_rx = Some(rx);
+        self.ai_busy = true;
+        self.active_ai_model = config.model.clone();
+        self.pending_ai_request = input;
+        self.status_message = "状态已更新".to_string();
+
+        thread::spawn(move || {
+            let result = match tokio::runtime::Runtime::new() {
+                Ok(runtime) => runtime.block_on(async move {
+                    let engine = AiEngine::new(
+                        AiEngineConfig {
+                            provider: config,
+                            behavior: Default::default(),
+                        },
+                        Some(api_key),
+                    );
+                    let context = TerminalAgentContext {
+                        conversation_id: String::new(),
+                        history_info_summary: String::new(),
+                        recent_terminal_output: terminal_output,
+                    };
+                    engine
+                        .suggest_command(&request, &context)
+                        .await
+                        .map_err(|error| error.to_string())
+                }),
+                Err(error) => Err(format!("AI 运行时失败：{error}")),
+            };
+            let _ = tx.send(result);
+        });
+    }
+}
+
+fn load_servers(store: &AiStore, path: PathBuf) -> Result<Vec<ServerProfile>, String> {
+    let json = match std::fs::read_to_string(path) {
+        Ok(json) => json,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let stored: Vec<StoredServerProfile> =
+        serde_json::from_str(&json).map_err(|error| error.to_string())?;
+    stored
+        .into_iter()
+        .map(|server| {
+            let password = server
+                .password_encrypted
+                .as_deref()
+                .map(|encrypted| store.unprotect_secret(encrypted).map_err(|error| error.to_string()))
+                .transpose()?
+                .unwrap_or_default();
+            Ok(ServerProfile {
+                name: server.name,
+                host: server.host,
+                port: server.port,
+                username: server.username,
+                password,
+            })
+        })
+        .collect()
+}
+
+fn app_data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("AI Operations Assistant")
+}
+
+fn servers_path() -> PathBuf {
+    app_data_dir().join("servers.json")
+}
+
+fn is_natural_language_request(input: &str) -> bool {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    trimmed
+        .chars()
+        .any(|character| ('\u{4e00}'..='\u{9fff}').contains(&character))
+}
