@@ -10,6 +10,8 @@
 
 产品英文名：ForgeTerm AI。标题栏和窗口标题使用 `ForgeTerm AI`，左侧可保留低调 `>_` 终端符号；不要再显示 `AI 运维终端`、乱码方块或工程占位式品牌文案。应用数据目录暂时继续沿用旧目录名以兼容已有配置。
 
+中文字体规则：不要在中文 UI 文案上强制 `.monospace()`，否则 Cascadia/Consolas 可能显示方块。微软雅黑必须同时加入 Proportional 和 Monospace fallback；命令确认弹窗的标题、说明、风险正文使用比例字体，命令输入框才保留深色输入样式。
+
 当前前端方向已经改变：不要继续使用 HTML + CSS + JavaScript 作为新前端主路径。后续 UI 使用 Rust 原生优秀 UI 库实现，目前采用 `egui/eframe`。
 
 旧的 Web/Tauri 前端文件已经深度清理，不再作为参考或运行入口；不要恢复 `src/`、`src-tauri/`、`index.html`、`vite.config.js`、`package-lock.json` 等旧前端文件。

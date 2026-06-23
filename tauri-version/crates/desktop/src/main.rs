@@ -1351,13 +1351,30 @@ impl App {
             .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(20)))
             .show(ctx, |ui| {
                 drag_popup_title_bar(ui, &mut self.command_dialog_pos, 580.0);
-                ui.label(RichText::new("命令确认").size(11.0).monospace().color(TokyoNight::BLUE).strong());
-                ui.label(RichText::new("执行前确认命令").size(20.0).monospace().color(TokyoNight::FG_STRONG).strong());
+                ui.label(RichText::new("命令确认").size(11.0).color(TokyoNight::BLUE).strong());
+                ui.label(RichText::new("执行前确认命令").size(20.0).color(TokyoNight::FG_STRONG).strong());
                 ui.add_space(10.0);
                 info_block(ui, "说明", &suggestion.explanation, TokyoNight::LINE, TokyoNight::SURFACE1);
                 ui.add_space(8.0);
-                let risk_color = if suggestion.risk_level == "high" { TokyoNight::RED } else { TokyoNight::YELLOW };
-                info_block(ui, "风险", &format!("{} | {} | {}", suggestion.risk_level, suggestion.risk_note, suggestion.interactive_note), risk_color, Color32::from_rgba_unmultiplied(210, 153, 34, 24));
+                let risk_color = if suggestion.risk_level == "high" {
+                    TokyoNight::RED
+                } else if suggestion.risk_level == "medium" {
+                    TokyoNight::YELLOW
+                } else {
+                    TokyoNight::GREEN
+                };
+                info_block(
+                    ui,
+                    "风险",
+                    &format!(
+                        "{} | {} | {}",
+                        risk_label(&suggestion.risk_level),
+                        suggestion.risk_note,
+                        suggestion.interactive_note
+                    ),
+                    risk_color,
+                    Color32::from_rgba_unmultiplied(210, 153, 34, 24),
+                );
                 ui.add_space(12.0);
                 ui.label(RichText::new("命令").size(12.0).color(TokyoNight::COMMENT));
                 dark_text_input(ui, &mut self.backend.editable_command, 580.0, false);
@@ -1475,6 +1492,11 @@ fn install_fonts(ctx: &Context) {
             .entry(FontFamily::Proportional)
             .or_default()
             .insert(0, "microsoft-yahei".into());
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .push("microsoft-yahei".into());
     }
     ctx.set_fonts(fonts);
 }
@@ -2398,7 +2420,6 @@ fn info_block(ui: &mut Ui, label: &str, body: &str, border: Color32, fill: Color
             ui.label(
                 RichText::new(label)
                     .size(11.0)
-                    .monospace()
                     .color(TokyoNight::COMMENT)
                     .strong(),
             );
@@ -2406,10 +2427,18 @@ fn info_block(ui: &mut Ui, label: &str, body: &str, border: Color32, fill: Color
             ui.label(
                 RichText::new(body)
                     .size(12.0)
-                    .monospace()
                     .color(TokyoNight::FG),
             );
         });
+}
+
+fn risk_label(level: &str) -> &'static str {
+    match level {
+        "high" => "高风险",
+        "medium" => "中风险",
+        "low" => "低风险",
+        _ => "风险",
+    }
 }
 
 fn sidebar_action_row(ui: &mut Ui, title: &str, status: &str, active: bool) -> egui::Response {
