@@ -390,6 +390,10 @@ impl TerminalPanel {
         (!text.is_empty()).then_some(text)
     }
 
+    pub fn visible_output_text(&self) -> String {
+        self.visible_text()
+    }
+
     fn selection_tip_pos(&self, origin: Pos2, cell_width: f32, cell_height: f32) -> Option<Pos2> {
         let anchor = self.selection_anchor?;
         let focus = self.selection_focus?;

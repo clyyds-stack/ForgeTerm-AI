@@ -271,6 +271,74 @@ fn trim_ai_meta_advice(line: &str) -> Option<String> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
+fn build_ai_command_context(
+    server: Option<ServerProfile>,
+    metrics: Option<ServerMetrics>,
+    terminal_state: Option<(bool, String, u16, u16)>,
+    current_remote_path: Option<String>,
+    terminal_visible_output: &str,
+) -> String {
+    let mut lines = Vec::new();
+    lines.push("当前环境上下文：".to_string());
+    if let Some(server) = server {
+        lines.push(format!(
+            "服务器：{} ({}@{}:{})",
+            server.name, server.username, server.host, server.port
+        ));
+    } else {
+        lines.push("服务器：未选择".to_string());
+    }
+    if let Some((connected, status, cols, rows)) = terminal_state {
+        lines.push(format!(
+            "终端：{}，状态：{}，尺寸：{}x{}",
+            if connected { "已连接" } else { "未连接" },
+            status,
+            cols,
+            rows
+        ));
+    }
+    if let Some(path) = current_remote_path.filter(|path| !path.trim().is_empty()) {
+        lines.push(format!("文件管理当前目录：{path}"));
+    }
+    if let Some(metrics) = metrics {
+        lines.push(format!(
+            "服务器状态：CPU {}，内存 {}，磁盘 {}，负载 {}，下行 {}，上行 {}",
+            percent_text(metrics.cpu_percent),
+            percent_text(metrics.memory_percent),
+            percent_text(metrics.disk_percent),
+            metrics.load_average.unwrap_or_else(|| "未知".to_string()),
+            rate_text(metrics.rx_bytes_per_sec),
+            rate_text(metrics.tx_bytes_per_sec),
+        ));
+    }
+
+    let terminal_text = terminal_visible_output.trim();
+    if !terminal_text.is_empty() {
+        lines.push("当前终端可见内容：".to_string());
+        lines.push(terminal_text.to_string());
+    }
+    lines.join("\n")
+}
+
+fn percent_text(value: Option<f32>) -> String {
+    value
+        .map(|value| format!("{value:.1}%"))
+        .unwrap_or_else(|| "未知".to_string())
+}
+
+fn rate_text(bytes_per_sec: Option<f32>) -> String {
+    let Some(bytes) = bytes_per_sec else {
+        return "未知".to_string();
+    };
+    if bytes >= 1024.0 * 1024.0 {
+        format!("{:.1} MB/s", bytes / 1024.0 / 1024.0)
+    } else if bytes >= 1024.0 {
+        format!("{:.1} KB/s", bytes / 1024.0)
+    } else {
+        format!("{bytes:.0} B/s")
+    }
+}
+
 pub struct DesktopBackend {
     pub servers: Vec<ServerProfile>,
     pub workspaces: Vec<ServerWorkspace>,
@@ -1852,6 +1920,32 @@ impl DesktopBackend {
         });
     }
 
+    pub fn build_ai_command_context(&self, terminal_visible_output: String) -> String {
+        build_ai_command_context(
+            self.selected_server
+                .and_then(|index| self.servers.get(index))
+                .cloned(),
+            self.selected_server
+                .and_then(|index| self.workspaces.get(index))
+                .and_then(|workspace| workspace.metrics.clone()),
+            self.selected_server
+                .and_then(|index| self.workspaces.get(index))
+                .and_then(|workspace| workspace.selected_terminal())
+                .map(|terminal| {
+                    (
+                        terminal.connected,
+                        terminal.status.clone(),
+                        terminal.term_cols(),
+                        terminal.term_rows(),
+                    )
+                }),
+            self.selected_server
+                .and_then(|index| self.workspaces.get(index))
+                .map(|workspace| workspace.files.state.current_path.clone()),
+            &terminal_visible_output,
+        )
+    }
+
     pub fn start_ai_explanation(&mut self, selected_text: String) {
         let selected_text = selected_text.trim().to_string();
         if selected_text.is_empty() {
@@ -2004,6 +2098,38 @@ mod tests {
         let text = "这段输出表示目录列表读取成功，因此不需要添加建议。\n无需建议。";
 
         assert_eq!(compact_ai_text(text), "这段输出表示目录列表读取成功");
+    }
+
+    #[test]
+    fn ai_command_context_includes_server_status_and_terminal_without_password() {
+        let context = build_ai_command_context(
+            Some(ServerProfile {
+                name: "生产环境".to_string(),
+                host: "10.0.0.8".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "secret-password".to_string(),
+            }),
+            Some(ServerMetrics {
+                cpu_percent: Some(12.3),
+                memory_percent: Some(45.6),
+                disk_percent: Some(78.9),
+                rx_bytes_per_sec: Some(2048.0),
+                tx_bytes_per_sec: Some(1024.0 * 1024.0),
+                load_average: Some("0.11 0.22 0.33".to_string()),
+                updated_at_epoch: 1,
+            }),
+            Some((true, "已连接".to_string(), 120, 32)),
+            Some("/var/log".to_string()),
+            "root@server:~# df -h",
+        );
+
+        assert!(context.contains("生产环境"));
+        assert!(context.contains("root@10.0.0.8:22"));
+        assert!(context.contains("CPU 12.3%"));
+        assert!(context.contains("文件管理当前目录：/var/log"));
+        assert!(context.contains("root@server:~# df -h"));
+        assert!(!context.contains("secret-password"));
     }
 }
 

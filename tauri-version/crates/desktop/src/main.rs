@@ -223,11 +223,8 @@ impl App {
                 self.backend.error_dialog = Some("请先配置 AI 后再使用中文执行命令。".to_string());
                 return;
             }
-            let terminal_output = self
-                .current_terminal()
-                .map(|terminal| terminal.output_buffer.clone())
-                .unwrap_or_default();
-            self.backend.start_ai_suggestion(input, terminal_output);
+            let context = self.ai_command_context();
+            self.backend.start_ai_suggestion(input, context);
             return;
         }
         let Some(terminal) = self.current_terminal() else {
@@ -240,6 +237,14 @@ impl App {
         }
         terminal.send_command(&input);
         self.backend.status_message = "状态已更新".to_string();
+    }
+
+    fn ai_command_context(&self) -> String {
+        self.backend.build_ai_command_context(
+            self.current_terminal()
+                .map(|terminal| terminal.visible_output_text())
+                .unwrap_or_default(),
+        )
     }
 
     fn render_title_bar(&mut self, ctx: &Context) {
