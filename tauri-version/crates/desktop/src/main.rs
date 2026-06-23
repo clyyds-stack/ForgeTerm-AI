@@ -165,14 +165,24 @@ impl App {
         let Some(server_index) = self.backend.selected_server else {
             return;
         };
-        let Some(sessions) = self.terminal_pages.get_mut(server_index) else {
+        let Some(server) = self.backend.servers.get(server_index).cloned() else {
             return;
         };
-        sessions.push(TerminalPanel::default());
-        if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
-            *selected = sessions.len() - 1;
+        {
+            let Some(sessions) = self.terminal_pages.get_mut(server_index) else {
+                return;
+            };
+            sessions.push(TerminalPanel::default());
+            if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
+                *selected = sessions.len() - 1;
+            }
+            if let Some(terminal) = sessions.last_mut() {
+                terminal.connect(&server.host, server.port, &server.username, &server.password);
+            }
         }
-        self.backend.status_message = "\u{5df2}\u{65b0}\u{5efa}\u{4f1a}\u{8bdd}".to_string();
+        self.backend.status_message = format!("正在连接 {}", server.host);
+        self.backend.refresh_server_metrics(server_index);
+        self.backend.refresh_files("/");
     }
 
     fn handle_terminal_submission(&mut self, input: String) {
