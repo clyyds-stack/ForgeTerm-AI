@@ -264,16 +264,21 @@ impl TerminalPanel {
         if response.clicked() {
             input_response.request_focus();
         }
+        if should_submit_terminal_input(
+            enter_pressed,
+            input_response.has_focus(),
+            input_response.lost_focus(),
+            response.has_focus(),
+        ) {
+            self.submit_line();
+            ctx.request_repaint_after(Duration::from_millis(250));
+            return TerminalRenderResult {
+                submitted_line: self.submitted_line.take(),
+                selected_text: self.selected_text(),
+                response,
+            };
+        }
         if input_response.has_focus() || response.has_focus() {
-            if enter_pressed && input_response.has_focus() {
-                self.submit_line();
-                ctx.request_repaint_after(Duration::from_millis(250));
-                return TerminalRenderResult {
-                    submitted_line: self.submitted_line.take(),
-                    selected_text: self.selected_text(),
-                    response,
-                };
-            }
             if self.copy_terminal_selection(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(250));
                 return TerminalRenderResult {
@@ -504,6 +509,15 @@ fn terminal_enter_pressed(ui: &Ui) -> bool {
     })
 }
 
+fn should_submit_terminal_input(
+    enter_pressed: bool,
+    input_has_focus: bool,
+    input_lost_focus: bool,
+    terminal_has_focus: bool,
+) -> bool {
+    enter_pressed && (input_has_focus || input_lost_focus || terminal_has_focus)
+}
+
 fn is_plain_enter_event(event: &egui::Event) -> bool {
     matches!(
         event,
@@ -624,5 +638,13 @@ mod tests {
 
         assert!(is_plain_enter_event(&plain));
         assert!(!is_plain_enter_event(&ctrl));
+    }
+
+    #[test]
+    fn enter_submits_when_text_edit_lost_focus() {
+        assert!(should_submit_terminal_input(true, false, true, false));
+        assert!(should_submit_terminal_input(true, true, false, false));
+        assert!(!should_submit_terminal_input(false, true, true, true));
+        assert!(!should_submit_terminal_input(true, false, false, false));
     }
 }

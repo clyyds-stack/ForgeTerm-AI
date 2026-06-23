@@ -752,6 +752,7 @@ impl App {
                         }
                         if let Some(input) = submitted {
                             self.handle_terminal_submission(input);
+                            ctx.request_repaint();
                         }
                         if ai_panel_height > 0.0 {
                             self.render_ai_command_panel(ui, ctx);
