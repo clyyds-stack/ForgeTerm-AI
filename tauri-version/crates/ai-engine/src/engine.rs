@@ -138,7 +138,7 @@ impl AiEngine {
                             "query": user_request,
                             "recentTerminalOutput": clipped_output,
                             "previousInvalidResponse": response,
-                            "fix": "Return only one valid JSON object with string fields command and explanation. No Markdown. No prose. If the query is a short Chinese operations phrase such as 扫描磁盘, infer a safe read-only diagnostic command instead of refusing."
+                            "fix": "Return only one valid JSON object with string fields command and explanation. No Markdown. No prose. If the query is a short Chinese operations phrase, classify the operations intent first, then infer one safe read-only Linux diagnostic command instead of refusing."
                         })
                         .to_string(),
                     },
