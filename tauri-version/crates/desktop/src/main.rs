@@ -122,6 +122,7 @@ pub struct App {
     command_dialog_pos: Option<Pos2>,
     error_dialog_pos: Option<Pos2>,
     ai_explanation_anchor: Option<Pos2>,
+    ai_explanation_dismissed: bool,
     file_panel_height: f32,
     file_table_columns: FileTableColumns,
 }
@@ -139,6 +140,7 @@ impl App {
             command_dialog_pos: None,
             error_dialog_pos: None,
             ai_explanation_anchor: None,
+            ai_explanation_dismissed: false,
             file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
             file_table_columns: FileTableColumns::default(),
         };
@@ -749,6 +751,7 @@ impl App {
                                     if ui.button("解释").clicked() {
                                         if let Some(text) = explain_text.clone() {
                                             self.ai_explanation_anchor = explain_pos;
+                                            self.ai_explanation_dismissed = false;
                                             self.backend.ai_explanation = None;
                                             self.backend.show_ai_explanation_dialog = false;
                                             self.backend.start_ai_explanation(text);
@@ -1014,12 +1017,17 @@ impl App {
     }
 
     fn render_ai_explanation_tip(&mut self, ui: &mut Ui, ctx: &Context) {
-        let loading = self.backend.ai_busy && self.backend.ai_explanation.is_none();
+        if self.ai_explanation_dismissed {
+            return;
+        }
+        let loading = self.backend.ai_busy
+            && self.backend.ai_explanation.is_none()
+            && self.ai_explanation_anchor.is_some();
         let result = self.backend.ai_explanation.as_ref().map(|explanation| {
             explanation
                 .analysis
                 .lines()
-                .take(3)
+                .take(4)
                 .collect::<Vec<_>>()
                 .join("\n")
         });
@@ -1031,8 +1039,9 @@ impl App {
         let anchor = self
             .ai_explanation_anchor
             .unwrap_or_else(|| egui::pos2(bounds.min.x + 24.0, bounds.min.y + 42.0));
-        let width = 320.0_f32.min((bounds.width() - 24.0).max(180.0));
-        let height = if loading { 36.0 } else { 86.0 };
+        let width = 340.0_f32.min((bounds.width() - 24.0).max(190.0));
+        let height = if loading { 36.0_f32 } else { 98.0_f32 }
+            .min((bounds.height() - 18.0).max(44.0));
         let mut min = egui::pos2(anchor.x + 8.0, anchor.y + 6.0);
         if min.x + width > bounds.max.x - 10.0 {
             min.x = (bounds.max.x - width - 10.0).max(bounds.min.x + 10.0);
@@ -1040,16 +1049,42 @@ impl App {
         if min.y + height > bounds.max.y - 10.0 {
             min.y = (anchor.y - height - 8.0).max(bounds.min.y + 10.0);
         }
+        if min.y + height > bounds.max.y - 10.0 {
+            min.y = (bounds.max.y - height - 10.0).max(bounds.min.y + 10.0);
+        }
         let rect = Rect::from_min_size(min, Vec2::new(width, height));
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
-            .rect_filled(rect, 5.0, Color32::from_rgb(17, 22, 30));
+            .rect_filled(rect, 4.0, Color32::from_rgb(15, 20, 28));
         ui.painter().rect_stroke(
             rect,
-            5.0,
-            Stroke::new(1.0, Color32::from_rgb(48, 58, 74)),
+            4.0,
+            Stroke::new(1.0, Color32::from_rgb(42, 51, 66)),
             egui::StrokeKind::Inside,
         );
+
+        let close_rect = Rect::from_min_size(
+            egui::pos2(rect.max.x - 24.0, rect.min.y + 5.0),
+            Vec2::new(18.0, 18.0),
+        );
+        let close_response = ui.allocate_rect(close_rect, Sense::click());
+        let close_color = if close_response.hovered() {
+            TokyoNight::FG_STRONG
+        } else {
+            TokyoNight::COMMENT
+        };
+        ui.painter().text(
+            close_rect.center(),
+            Align2::CENTER_CENTER,
+            "x",
+            FontId::new(12.0, FontFamily::Proportional),
+            close_color,
+        );
+        if close_response.clicked() {
+            self.ai_explanation_dismissed = true;
+            self.backend.ai_explanation = None;
+            return;
+        }
 
         if loading {
             ctx.request_repaint_after(std::time::Duration::from_millis(120));
@@ -1075,11 +1110,23 @@ impl App {
         }
 
         let text = result.unwrap_or_default();
-        ui.allocate_new_ui(UiBuilder::new().max_rect(rect.shrink2(Vec2::new(10.0, 8.0))), |ui| {
-            ui.set_width((width - 20.0).max(1.0));
+        let content_rect = Rect::from_min_max(
+            egui::pos2(rect.min.x + 10.0, rect.min.y + 8.0),
+            egui::pos2(rect.max.x - 30.0, rect.max.y - 8.0),
+        );
+        ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
+            ui.set_width(content_rect.width().max(1.0));
+            ui.set_clip_rect(content_rect);
             ui.label(RichText::new("AI 解释").size(11.0).color(TokyoNight::COMMENT));
             ui.add_space(3.0);
-            ui.label(RichText::new(text).size(12.0).color(TokyoNight::FG));
+            ScrollArea::vertical()
+                .id_salt("ai_explanation_tip_scroll")
+                .max_height((content_rect.height() - 18.0).max(20.0))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(content_rect.width().max(1.0));
+                    ui.label(RichText::new(text).size(12.0).color(TokyoNight::FG));
+                });
         });
     }
 
