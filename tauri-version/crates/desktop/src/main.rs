@@ -121,6 +121,7 @@ pub struct App {
     tunnel_pos: Option<Pos2>,
     command_dialog_pos: Option<Pos2>,
     error_dialog_pos: Option<Pos2>,
+    ai_explanation_anchor: Option<Pos2>,
     file_panel_height: f32,
     file_table_columns: FileTableColumns,
 }
@@ -137,6 +138,7 @@ impl App {
             tunnel_pos: None,
             command_dialog_pos: None,
             error_dialog_pos: None,
+            ai_explanation_anchor: None,
             file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
             file_table_columns: FileTableColumns::default(),
         };
@@ -737,10 +739,15 @@ impl App {
                                 let result = terminal.render_terminal_with_bottom_space(ui, ctx, ai_panel_height);
                                 submitted = result.submitted_line;
                                 let explain_text = result.selected_text.clone();
+                                let explain_pos = result.selection_tip_pos;
                                 result.response.context_menu(|ui| {
                                     if ui.button("解释").clicked() {
                                         if let Some(text) = explain_text.clone() {
+                                            self.ai_explanation_anchor = explain_pos;
+                                            self.backend.ai_explanation = None;
+                                            self.backend.show_ai_explanation_dialog = false;
                                             self.backend.start_ai_explanation(text);
+                                            ctx.request_repaint();
                                         } else {
                                             self.backend.status_message =
                                                 "请先选择要解释的终端文本".to_string();
@@ -757,6 +764,7 @@ impl App {
                         if ai_panel_height > 0.0 {
                             self.render_ai_command_panel(ui, ctx);
                         }
+                        self.render_ai_explanation_tip(ui, ctx);
                     });
             });
             ui.allocate_new_ui(UiBuilder::new().max_rect(splitter_rect), |ui| {
@@ -995,6 +1003,76 @@ impl App {
                     self.backend.cancel_pending_command();
                 }
             });
+        });
+    }
+
+    fn render_ai_explanation_tip(&mut self, ui: &mut Ui, ctx: &Context) {
+        let loading = self.backend.ai_busy && self.backend.ai_explanation.is_none();
+        let result = self.backend.ai_explanation.as_ref().map(|explanation| {
+            explanation
+                .analysis
+                .lines()
+                .take(3)
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        if !loading && result.as_deref().unwrap_or_default().trim().is_empty() {
+            return;
+        }
+
+        let bounds = ui.max_rect();
+        let anchor = self
+            .ai_explanation_anchor
+            .unwrap_or_else(|| egui::pos2(bounds.min.x + 24.0, bounds.min.y + 42.0));
+        let width = 320.0_f32.min((bounds.width() - 24.0).max(180.0));
+        let height = if loading { 36.0 } else { 86.0 };
+        let mut min = egui::pos2(anchor.x + 8.0, anchor.y + 6.0);
+        if min.x + width > bounds.max.x - 10.0 {
+            min.x = (bounds.max.x - width - 10.0).max(bounds.min.x + 10.0);
+        }
+        if min.y + height > bounds.max.y - 10.0 {
+            min.y = (anchor.y - height - 8.0).max(bounds.min.y + 10.0);
+        }
+        let rect = Rect::from_min_size(min, Vec2::new(width, height));
+        ui.allocate_rect(rect, Sense::hover());
+        ui.painter()
+            .rect_filled(rect, 5.0, Color32::from_rgb(17, 22, 30));
+        ui.painter().rect_stroke(
+            rect,
+            5.0,
+            Stroke::new(1.0, Color32::from_rgb(48, 58, 74)),
+            egui::StrokeKind::Inside,
+        );
+
+        if loading {
+            ctx.request_repaint_after(std::time::Duration::from_millis(120));
+            let center = egui::pos2(rect.min.x + 18.0, rect.center().y);
+            let t = ctx.input(|input| input.time) as f32;
+            for index in 0..8 {
+                let angle = t * 5.2 + index as f32 * std::f32::consts::TAU / 8.0;
+                let alpha = 0.25 + index as f32 * 0.08;
+                ui.painter().circle_filled(
+                    center + Vec2::angled(angle) * 7.0,
+                    1.5,
+                    TokyoNight::BLUE.gamma_multiply(alpha.min(1.0)),
+                );
+            }
+            ui.painter().text(
+                egui::pos2(rect.min.x + 36.0, rect.center().y),
+                Align2::LEFT_CENTER,
+                "AI 正在解释",
+                FontId::new(12.0, FontFamily::Proportional),
+                TokyoNight::FG,
+            );
+            return;
+        }
+
+        let text = result.unwrap_or_default();
+        ui.allocate_new_ui(UiBuilder::new().max_rect(rect.shrink2(Vec2::new(10.0, 8.0))), |ui| {
+            ui.set_width((width - 20.0).max(1.0));
+            ui.label(RichText::new("AI 解释").size(11.0).color(TokyoNight::COMMENT));
+            ui.add_space(3.0);
+            ui.label(RichText::new(text).size(12.0).color(TokyoNight::FG));
         });
     }
 
@@ -1566,51 +1644,6 @@ impl App {
             });
     }
 
-
-    fn render_ai_explanation_dialog(&mut self, ctx: &Context) {
-        if !self.backend.show_ai_explanation_dialog {
-            return;
-        }
-        let Some(explanation) = self.backend.ai_explanation.clone() else {
-            self.backend.show_ai_explanation_dialog = false;
-            return;
-        };
-        let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(620.0, 430.0));
-        egui::Window::new("ai_explanation_dialog")
-            .collapsible(false)
-            .resizable(false)
-            .title_bar(false)
-            .fixed_pos(pos)
-            .fixed_size(Vec2::new(620.0, 430.0))
-            .frame(Frame::NONE.fill(TokyoNight::ELEVATED).stroke(Stroke::new(1.0, TokyoNight::LINE)).corner_radius(4.0).inner_margin(Margin::same(20)))
-            .show(ctx, |ui| {
-                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 580.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("AI 解释").size(15.0).color(TokyoNight::FG_STRONG).strong());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if window_button(ui, "x", "关闭").clicked() {
-                            self.backend.show_ai_explanation_dialog = false;
-                        }
-                    });
-                });
-                soft_separator(ui);
-                ui.add_space(8.0);
-                ScrollArea::vertical()
-                    .id_salt("ai_explanation_scroll")
-                    .auto_shrink([false, false])
-                    .max_height(300.0)
-                    .show(ui, |ui| {
-                        info_block(ui, "解释", &explanation.analysis, TokyoNight::LINE, TokyoNight::SURFACE1);
-                    });
-                ui.add_space(12.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if primary_button(ui, "确定").clicked() {
-                        self.backend.show_ai_explanation_dialog = false;
-                    }
-                });
-            });
-    }
-
     fn render_file_editor(&mut self, ctx: &Context) {
         let Some(editor) = self.backend.current_file_editor() else {
             return;
@@ -1819,7 +1852,6 @@ impl eframe::App for App {
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
         self.render_file_editor(ctx);
-        self.render_ai_explanation_dialog(ctx);
         self.render_error_dialog(ctx);
     }
 }
@@ -3103,28 +3135,6 @@ fn paint_parent_tool(ui: &mut Ui, center: Pos2, color: Color32) {
         [egui::pos2(center.x, center.y - 8.0), egui::pos2(center.x + 6.0, center.y - 2.0)],
         stroke,
     );
-}
-
-fn info_block(ui: &mut Ui, label: &str, body: &str, border: Color32, fill: Color32) {
-    Frame::NONE
-        .fill(fill)
-        .stroke(Stroke::new(1.0, border))
-        .corner_radius(6.0)
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(label)
-                    .size(11.0)
-                    .color(TokyoNight::COMMENT)
-                    .strong(),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(body)
-                    .size(12.0)
-                    .color(TokyoNight::FG),
-            );
-        });
 }
 
 fn risk_label(level: &str) -> &'static str {

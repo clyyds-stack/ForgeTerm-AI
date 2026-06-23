@@ -32,6 +32,7 @@ pub struct TerminalPanel {
 pub struct TerminalRenderResult {
     pub submitted_line: Option<String>,
     pub selected_text: Option<String>,
+    pub selection_tip_pos: Option<Pos2>,
     pub response: egui::Response,
 }
 
@@ -275,6 +276,7 @@ impl TerminalPanel {
             return TerminalRenderResult {
                 submitted_line: self.submitted_line.take(),
                 selected_text: self.selected_text(),
+                selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
                 response,
             };
         }
@@ -284,6 +286,7 @@ impl TerminalPanel {
                 return TerminalRenderResult {
                     submitted_line: self.submitted_line.take(),
                     selected_text: self.selected_text(),
+                    selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
                     response,
                 };
             }
@@ -293,6 +296,7 @@ impl TerminalPanel {
         TerminalRenderResult {
             submitted_line: self.submitted_line.take(),
             selected_text: self.selected_text(),
+            selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
             response,
         }
     }
@@ -384,6 +388,19 @@ impl TerminalPanel {
         let (start, end) = ordered_points(anchor, focus);
         let text = self.screen_text_range(start, end);
         (!text.is_empty()).then_some(text)
+    }
+
+    fn selection_tip_pos(&self, origin: Pos2, cell_width: f32, cell_height: f32) -> Option<Pos2> {
+        let anchor = self.selection_anchor?;
+        let focus = self.selection_focus?;
+        if anchor == focus {
+            return None;
+        }
+        let (_, end) = ordered_points(anchor, focus);
+        Some(Pos2::new(
+            origin.x + (end.col as f32 + 1.0) * cell_width,
+            origin.y + (end.row as f32 + 1.0) * cell_height,
+        ))
     }
 
     fn visible_text(&self) -> String {

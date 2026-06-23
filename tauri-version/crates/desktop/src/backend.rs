@@ -1451,7 +1451,7 @@ impl DesktopBackend {
             Ok(explanation) => {
                 self.ai_explanation = Some(sanitize_ai_explanation(explanation));
                 self.close_popups();
-                self.show_ai_explanation_dialog = true;
+                self.show_ai_explanation_dialog = false;
                 self.status_message = "AI 解释完成".to_string();
             }
             Err(error) => {
