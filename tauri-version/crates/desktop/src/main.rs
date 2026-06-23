@@ -301,7 +301,8 @@ impl App {
                         self.render_transfer_progress(ui);
                     });
                 });
-            });
+            })
+;
     }
     fn render_transfer_progress(&mut self, ui: &mut Ui) {
         let Some(progress) = self.backend.transfer_progress.as_ref() else {
@@ -597,7 +598,8 @@ impl App {
         let current_connected = selected_index
             .and_then(|index| self.terminal_for_server(index))
             .is_some_and(|terminal| terminal.connected);
-        Frame::NONE
+        let mut refresh_clicked = false;
+        let card_response = Frame::NONE
             .fill(Color32::from_rgb(17, 22, 33))
             .stroke(Stroke::new(1.0, Color32::from_rgb(35, 43, 55)))
             .corner_radius(4.0)
@@ -612,6 +614,7 @@ impl App {
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if refresh_glyph_button(ui, "刷新").clicked() {
+                            refresh_clicked = true;
                             if let Some(index) = selected_index {
                                 let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
                                 if connected {
@@ -659,7 +662,14 @@ impl App {
                         }
                     }
                 }
-            });
+            })
+            .response;
+        if card_response.clicked() && !refresh_clicked {
+            if let Some(index) = selected_index {
+                let connected = self.terminal_for_server(index).is_some_and(|terminal| terminal.connected);
+                self.backend.select_server_page(index, connected);
+            }
+        }
     }
     fn render_workspace(&mut self, ui: &mut Ui, ctx: &Context) {
         self.backend.poll_file_manager();
@@ -882,9 +892,9 @@ impl App {
                             let expander = if selected { "v" } else { ">" };
                             if file_tree_row_v3(ui, expander, &entry.name, selected, 1).clicked() {
                                 self.backend.open_remote_directory(entry.path);
-                            }
                         }
-                    });
+                    }
+                });
             });
     }
 
