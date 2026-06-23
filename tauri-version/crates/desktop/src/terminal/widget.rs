@@ -4,6 +4,12 @@ use std::sync::mpsc;
 use std::time::Duration;
 use vt100::Parser;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct GridPoint {
+    row: u16,
+    col: u16,
+}
+
 pub struct TerminalPanel {
     pub parser: Parser,
     pub input_buffer: String,
@@ -19,6 +25,8 @@ pub struct TerminalPanel {
     rows: u16,
     cols: u16,
     screen_initialized: bool,
+    selection_anchor: Option<GridPoint>,
+    selection_focus: Option<GridPoint>,
 }
 
 impl Default for TerminalPanel {
@@ -39,6 +47,8 @@ impl Default for TerminalPanel {
             rows: 24,
             cols: 80,
             screen_initialized: false,
+            selection_anchor: None,
+            selection_focus: None,
         }
     }
 }
@@ -121,13 +131,13 @@ impl TerminalPanel {
         }
 
         let (terminal_rect, response) =
-            ui.allocate_exact_size(Vec2::new(terminal_width, terminal_height), Sense::click());
+            ui.allocate_exact_size(Vec2::new(terminal_width, terminal_height), Sense::click_and_drag());
         if response.clicked() {
             response.request_focus();
-        }
-        if response.has_focus() {
-            self.handle_terminal_input(ctx);
-            ctx.request_repaint_after(Duration::from_millis(250));
+            if !response.dragged() {
+                self.selection_anchor = None;
+                self.selection_focus = None;
+            }
         }
         ui.painter()
             .rect_filled(terminal_rect, 0.0, Color32::from_rgb(8, 12, 18));
@@ -138,6 +148,25 @@ impl TerminalPanel {
             terminal_rect.min.x + padding.x,
             terminal_rect.min.y + padding.y,
         );
+        if response.drag_started() {
+            if let Some(point) = ctx
+                .input(|input| input.pointer.interact_pos())
+                .and_then(|pos| terminal_grid_point(pos, origin, cell_width, cell_height, scr_rows, scr_cols))
+            {
+                self.selection_anchor = Some(point);
+                self.selection_focus = Some(point);
+                response.request_focus();
+            }
+        }
+        if response.dragged() {
+            if let Some(point) = ctx
+                .input(|input| input.pointer.interact_pos())
+                .and_then(|pos| terminal_grid_point(pos, origin, cell_width, cell_height, scr_rows, scr_cols))
+            {
+                self.selection_focus = Some(point);
+                ctx.request_repaint();
+            }
+        }
         for r in 0..scr_rows {
             let y = origin.y + r as f32 * cell_height;
             let mut c: u16 = 0;
@@ -154,6 +183,13 @@ impl TerminalPanel {
                             cell_height,
                         ),
                     );
+                    if self.cell_selected(r, c) {
+                        ui.painter().rect_filled(
+                            cell_rect,
+                            0.0,
+                            Color32::from_rgba_unmultiplied(88, 166, 255, 72),
+                        );
+                    }
                     let inverse = cell.inverse();
                     let fg = if inverse {
                         background_color(cell.bgcolor()).unwrap_or(Color32::from_rgb(8, 12, 18))
@@ -226,6 +262,16 @@ impl TerminalPanel {
             let caret = Rect::from_min_size(origin, Vec2::new(cell_width, cell_height));
             paint_terminal_caret(ui, caret);
         }
+        if response.has_focus() {
+            if ctx.input_mut(|input| input.consume_key(Modifiers::CTRL.plus(Modifiers::SHIFT), Key::C)) {
+                let text = self.selected_text().unwrap_or_else(|| self.visible_text());
+                if !text.is_empty() {
+                    ctx.copy_text(text);
+                }
+            }
+            self.handle_terminal_input(ctx);
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
         self.submitted_line.take()
     }
 
@@ -277,6 +323,73 @@ impl TerminalPanel {
         if let Some(tx) = &self.input_tx {
             let _ = tx.send(SshInput::Data(format!("{command}\r\n")));
         }
+    }
+
+    fn cell_selected(&self, row: u16, col: u16) -> bool {
+        let Some(anchor) = self.selection_anchor else {
+            return false;
+        };
+        let Some(focus) = self.selection_focus else {
+            return false;
+        };
+        let (start, end) = ordered_points(anchor, focus);
+        point_index(GridPoint { row, col }) >= point_index(start)
+            && point_index(GridPoint { row, col }) <= point_index(end)
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        let anchor = self.selection_anchor?;
+        let focus = self.selection_focus?;
+        if anchor == focus {
+            return None;
+        }
+        let (start, end) = ordered_points(anchor, focus);
+        let text = self.screen_text_range(start, end);
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn visible_text(&self) -> String {
+        let screen = self.parser.screen();
+        let (rows, cols) = screen.size();
+        if rows == 0 || cols == 0 {
+            return String::new();
+        }
+        self.screen_text_range(
+            GridPoint { row: 0, col: 0 },
+            GridPoint {
+                row: rows.saturating_sub(1),
+                col: cols.saturating_sub(1),
+            },
+        )
+    }
+
+    fn screen_text_range(&self, start: GridPoint, end: GridPoint) -> String {
+        let screen = self.parser.screen();
+        let (rows, cols) = screen.size();
+        let mut lines = Vec::new();
+        for row in start.row..=end.row.min(rows.saturating_sub(1)) {
+            let start_col = if row == start.row { start.col } else { 0 };
+            let end_col = if row == end.row {
+                end.col.min(cols.saturating_sub(1))
+            } else {
+                cols.saturating_sub(1)
+            };
+            let mut line = String::new();
+            for col in start_col..=end_col {
+                if let Some(cell) = screen.cell(row, col) {
+                    if cell.is_wide_continuation() {
+                        continue;
+                    }
+                    if cell.has_contents() {
+                        line.push_str(&cell.contents());
+                    } else {
+                        line.push(' ');
+                    }
+                }
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        lines.join("\n").trim_end().to_string()
     }
 
     fn resize_remote_pty(&self, cols: u16, rows: u16) {
@@ -370,6 +483,38 @@ fn character_width_is_wide(character: char) -> bool {
             | 0xFFE0..=0xFFE6
             | 0x1F300..=0x1FAFF
     )
+}
+
+fn terminal_grid_point(
+    pos: Pos2,
+    origin: Pos2,
+    cell_width: f32,
+    cell_height: f32,
+    rows: u16,
+    cols: u16,
+) -> Option<GridPoint> {
+    if pos.x < origin.x || pos.y < origin.y {
+        return None;
+    }
+    let col = ((pos.x - origin.x) / cell_width).floor() as u16;
+    let row = ((pos.y - origin.y) / cell_height).floor() as u16;
+    if row < rows && col < cols {
+        Some(GridPoint { row, col })
+    } else {
+        None
+    }
+}
+
+fn ordered_points(a: GridPoint, b: GridPoint) -> (GridPoint, GridPoint) {
+    if point_index(a) <= point_index(b) {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+fn point_index(point: GridPoint) -> u32 {
+    point.row as u32 * 1024 + point.col as u32
 }
 
 fn ansi_color(color: vt100::Color) -> Color32 {
