@@ -1,6 +1,7 @@
 use ai_engine::config::{AiEngineConfig, ProviderConfig};
 use ai_engine::engine::AiEngine;
 use ai_engine::fetch_model_ids;
+use ai_engine::local_commands;
 use ai_engine::models::{CommandSuggestionData, TerminalAgentContext};
 use ai_engine::store::AiStore;
 use serde::{Deserialize, Serialize};
@@ -1109,6 +1110,15 @@ impl DesktopBackend {
     }
 
     pub fn start_ai_suggestion(&mut self, input: String, terminal_output: String) {
+        if let Some(suggestion) = local_commands::suggest_local_command(&input) {
+            self.editable_command = suggestion.command.clone();
+            self.pending_suggestion = Some(suggestion);
+            self.close_popups();
+            self.show_command_dialog = true;
+            self.status_message = "已生成命令".to_string();
+            return;
+        }
+
         let store = AiStore::new(app_data_dir());
         let config = self.ai_config.clone();
         let api_key = match store.decrypt_config_api_key(&config) {
@@ -1131,7 +1141,7 @@ impl DesktopBackend {
         self.ai_busy = true;
         self.active_ai_model = config.model.clone();
         self.pending_ai_request = input;
-        self.status_message = "状态已更新".to_string();
+        self.status_message = "正在生成命令".to_string();
 
         thread::spawn(move || {
             let result = match tokio::runtime::Runtime::new() {

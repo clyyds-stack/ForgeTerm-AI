@@ -1387,7 +1387,7 @@ impl App {
                         } else if let Some(terminal) = self.current_terminal() {
                             if terminal.connected {
                                 terminal.send_command(&command);
-                                self.backend.status_message = "状态已更新".to_string();
+                                self.backend.status_message = "命令已发送".to_string();
                                 self.backend.show_command_dialog = false;
                                 self.backend.pending_suggestion = None;
                             } else {
