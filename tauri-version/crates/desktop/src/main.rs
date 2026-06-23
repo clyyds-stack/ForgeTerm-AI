@@ -868,7 +868,7 @@ impl App {
 
     fn ai_command_panel_height(&self) -> f32 {
         if self.backend.show_command_dialog {
-            134.0
+            154.0
         } else if self.backend.ai_busy && !self.backend.pending_ai_request.trim().is_empty() {
             44.0
         } else {
@@ -938,7 +938,7 @@ impl App {
 
         let bounds = ui.max_rect();
         let width = 430.0_f32.min((bounds.width() - 24.0).max(280.0));
-        let height = 124.0_f32.min((bounds.height() - 8.0).max(118.0));
+        let height = 144.0_f32.min((bounds.height() - 8.0).max(132.0));
         let rect = ai_terminal_panel_rect(bounds, width, height);
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
@@ -952,7 +952,7 @@ impl App {
 
         let content_rect = Rect::from_min_max(
             egui::pos2(rect.min.x + 12.0, rect.min.y + 7.0),
-            egui::pos2(rect.max.x - 12.0, rect.max.y - 42.0),
+            egui::pos2(rect.max.x - 12.0, rect.max.y - 72.0),
         );
         ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
             ui.set_width(content_rect.width());
@@ -992,8 +992,15 @@ impl App {
                 .size(12.0)
                 .color(TokyoNight::FG),
             );
-            ui.add_space(4.0);
-            dark_text_input(ui, &mut self.backend.editable_command, content_rect.width(), false);
+        });
+
+        let input_rect = Rect::from_min_max(
+            egui::pos2(rect.min.x + 12.0, rect.max.y - 66.0),
+            egui::pos2(rect.max.x - 12.0, rect.max.y - 38.0),
+        );
+        ui.allocate_new_ui(UiBuilder::new().max_rect(input_rect), |ui| {
+            ui.set_clip_rect(input_rect);
+            dark_text_input(ui, &mut self.backend.editable_command, input_rect.width(), false);
         });
 
         let button_rect = Rect::from_min_max(
