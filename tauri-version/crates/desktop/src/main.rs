@@ -67,6 +67,7 @@ pub struct App {
     server_sheet_pos: Option<Pos2>,
     tunnel_pos: Option<Pos2>,
     command_dialog_pos: Option<Pos2>,
+    error_dialog_pos: Option<Pos2>,
     file_panel_height: f32,
 }
 
@@ -83,6 +84,7 @@ impl App {
             server_sheet_pos: None,
             tunnel_pos: None,
             command_dialog_pos: None,
+            error_dialog_pos: None,
             file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
         };
         app.sync_terminal_pages();
@@ -1406,27 +1408,37 @@ impl App {
         let Some(message) = self.backend.error_dialog.clone() else {
             return;
         };
-        let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(380.0, 150.0));
+        let size = Vec2::new(340.0, 154.0);
+        let pos = popup_pos(ctx, &mut self.error_dialog_pos, size);
         egui::Window::new("error_dialog")
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
             .fixed_pos(pos)
-            .fixed_size(Vec2::new(380.0, 150.0))
+            .fixed_size(size)
             .frame(
                 Frame::NONE
-                    .fill(TokyoNight::ELEVATED)
+                    .fill(Color32::from_rgb(17, 22, 30))
                     .stroke(Stroke::new(1.0, TokyoNight::LINE))
                     .corner_radius(4.0)
-                    .inner_margin(Margin::same(18)),
+                    .inner_margin(Margin::same(14)),
             )
             .show(ctx, |ui| {
-                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 340.0);
-                ui.label(RichText::new("操作失败").size(15.0).color(TokyoNight::FG_STRONG).strong());
-                ui.add_space(10.0);
-                ui.label(RichText::new(message).size(12.5).color(TokyoNight::FG));
-                ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
-                    ui.add_space(8.0);
+                ui.set_width(312.0);
+                drag_popup_title_bar(ui, &mut self.error_dialog_pos, 312.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("操作失败").size(14.0).color(TokyoNight::FG_STRONG).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if window_button(ui, "x", "关闭").clicked() {
+                            self.backend.error_dialog = None;
+                        }
+                    });
+                });
+                soft_separator(ui);
+                ui.add_space(4.0);
+                ui.label(RichText::new(message).size(12.0).color(TokyoNight::FG));
+                ui.add_space(18.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if primary_button(ui, "确定").clicked() {
                         self.backend.error_dialog = None;
                     }
