@@ -94,6 +94,8 @@ cargo check -p ai-operations-assistant-desktop
 - Keep UI behavior unchanged.
 - Keep `TerminalPanel` ownership inside workspace.
 
+Status: completed on 2026-06-24. `DesktopBackend.workspaces[*]` now owns terminal sessions and selected session index. `App` keeps helper methods for rendering/interaction, but no longer stores `terminal_pages` or `selected_terminal_sessions`.
+
 Verification:
 
 - Switching servers preserves terminal output and connection state.

@@ -13,7 +13,6 @@ use eframe::egui::{
     FontFamily, FontId, Frame, Grid, Layout, Margin, Order, Pos2, Rect, RichText, ScrollArea, Sense,
     Stroke, TextEdit, TopBottomPanel, Ui, UiBuilder, Vec2, ViewportCommand
 };
-use terminal::widget::TerminalPanel;
 
 const DEFAULT_FILE_PANEL_HEIGHT: f32 = 230.0;
 
@@ -60,8 +59,6 @@ impl FileManagerLight {
 }
 
 pub struct App {
-    terminal_pages: Vec<Vec<TerminalPanel>>,
-    selected_terminal_sessions: Vec<usize>,
     backend: DesktopBackend,
     maximized: bool,
     ai_settings_pos: Option<Pos2>,
@@ -77,8 +74,6 @@ impl App {
         install_fonts(&cc.egui_ctx);
         apply_tokyo_theme(&cc.egui_ctx);
         let mut app = Self {
-            terminal_pages: Vec::new(),
-            selected_terminal_sessions: Vec::new(),
             backend: DesktopBackend::new(),
             maximized: false,
             ai_settings_pos: None,
@@ -88,7 +83,7 @@ impl App {
             error_dialog_pos: None,
             file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
         };
-        app.sync_terminal_pages();
+        app.sync_workspaces();
         app
     }
 
@@ -101,65 +96,38 @@ impl App {
     }
 
     fn active_server_count(&self) -> usize {
-        self.terminal_pages
+        self.backend
+            .workspaces
             .iter()
-            .filter(|sessions| sessions.iter().any(|terminal| terminal.connected))
+            .filter(|workspace| workspace.sessions.iter().any(|terminal| terminal.connected))
             .count()
     }
 
-    fn sync_terminal_pages(&mut self) {
+    fn sync_workspaces(&mut self) {
         self.backend.sync_server_state();
-        while self.terminal_pages.len() < self.backend.servers.len() {
-            self.terminal_pages.push(vec![TerminalPanel::default()]);
-        }
-        while self.terminal_pages.len() > self.backend.servers.len() {
-            self.terminal_pages.pop();
-        }
-        while self.selected_terminal_sessions.len() < self.backend.servers.len() {
-            self.selected_terminal_sessions.push(0);
-        }
-        while self.selected_terminal_sessions.len() > self.backend.servers.len() {
-            self.selected_terminal_sessions.pop();
-        }
-        for (index, sessions) in self.terminal_pages.iter_mut().enumerate() {
-            if sessions.is_empty() {
-                sessions.push(TerminalPanel::default());
-            }
-            if let Some(selected) = self.selected_terminal_sessions.get_mut(index) {
-                if *selected >= sessions.len() {
-                    *selected = sessions.len().saturating_sub(1);
-                }
-            }
-        }
     }
 
-    fn selected_session_index(&self, server_index: usize) -> usize {
-        self.selected_terminal_sessions
+    fn terminal_for_server(&self, server_index: usize) -> Option<&terminal::widget::TerminalPanel> {
+        self.backend
+            .workspaces
             .get(server_index)
-            .copied()
-            .unwrap_or_default()
+            .and_then(|workspace| workspace.selected_terminal())
     }
 
-    fn terminal_for_server(&self, server_index: usize) -> Option<&TerminalPanel> {
-        self.terminal_pages
-            .get(server_index)
-            .and_then(|sessions| sessions.get(self.selected_session_index(server_index)))
-    }
-
-    fn terminal_for_server_mut(&mut self, server_index: usize) -> Option<&mut TerminalPanel> {
-        let selected = self.selected_session_index(server_index);
-        self.terminal_pages
+    fn terminal_for_server_mut(&mut self, server_index: usize) -> Option<&mut terminal::widget::TerminalPanel> {
+        self.backend
+            .workspaces
             .get_mut(server_index)
-            .and_then(|sessions| sessions.get_mut(selected))
+            .and_then(|workspace| workspace.selected_terminal_mut())
     }
 
-    fn current_terminal(&self) -> Option<&TerminalPanel> {
+    fn current_terminal(&self) -> Option<&terminal::widget::TerminalPanel> {
         self.backend
             .selected_server
             .and_then(|index| self.terminal_for_server(index))
     }
 
-    fn current_terminal_mut(&mut self) -> Option<&mut TerminalPanel> {
+    fn current_terminal_mut(&mut self) -> Option<&mut terminal::widget::TerminalPanel> {
         let index = self.backend.selected_server?;
         self.terminal_for_server_mut(index)
     }
@@ -168,51 +136,26 @@ impl App {
         let Some(server_index) = self.backend.selected_server else {
             return;
         };
-        if !self
-            .terminal_for_server(server_index)
-            .is_some_and(|terminal| terminal.connected)
-        {
+        let Some(workspace) = self.backend.workspaces.get_mut(server_index) else {
+            return;
+        };
+        if !workspace.can_create_session() {
             self.backend.status_message = "\u{8bf7}\u{5148}\u{8fde}\u{63a5}\u{5f53}\u{524d}\u{4f1a}\u{8bdd}".to_string();
             return;
         }
         let Some(server) = self.backend.servers.get(server_index).cloned() else {
             return;
         };
-        {
-            let Some(sessions) = self.terminal_pages.get_mut(server_index) else {
-                return;
-            };
-            sessions.push(TerminalPanel::default());
-            if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
-                *selected = sessions.len() - 1;
-            }
-            if let Some(terminal) = sessions.last_mut() {
-                terminal.connect(&server.host, server.port, &server.username, &server.password);
-            }
+        workspace.create_session();
+        if let Some(terminal) = workspace.selected_terminal_mut() {
+            terminal.connect(&server.host, server.port, &server.username, &server.password);
         }
         self.backend.status_message = format!("正在连接 {}", server.host);
     }
 
     fn close_terminal_session(&mut self, server_index: usize, session_index: usize) {
-        let Some(sessions) = self.terminal_pages.get_mut(server_index) else {
-            return;
-        };
-        if session_index >= sessions.len() {
-            return;
-        }
-        let mut terminal = sessions.remove(session_index);
-        terminal.disconnect_and_clear();
-        if sessions.is_empty() {
-            sessions.push(TerminalPanel::default());
-        }
-        if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
-            *selected = if *selected > session_index {
-                *selected - 1
-            } else if *selected >= sessions.len() {
-                sessions.len().saturating_sub(1)
-            } else {
-                *selected
-            };
+        if let Some(workspace) = self.backend.workspaces.get_mut(server_index) {
+            workspace.close_session(session_index);
         }
         self.backend.status_message = "\u{5df2}\u{5220}\u{9664}\u{4f1a}\u{8bdd}".to_string();
     }
@@ -374,7 +317,7 @@ impl App {
         );
     }
     fn render_shell(&mut self, ctx: &Context) {
-        self.sync_terminal_pages();
+        self.sync_workspaces();
         CentralPanel::default()
             .frame(Frame::NONE.fill(TokyoNight::BG))
             .show(ctx, |ui| {
@@ -564,11 +507,7 @@ impl App {
                                         }
                                     }
                                     if server_action_button(ui, "x", "删除").clicked() {
-                                        if index < self.terminal_pages.len() {
-                                            let mut sessions = self.terminal_pages.remove(index);
-                                            let mut terminal = sessions.pop().unwrap_or_default();
-                                            self.backend.delete_server(&mut terminal, index);
-                                        }
+                                        self.backend.delete_server(index);
                                     }
                                     if server_action_button(ui, "e", "编辑").clicked() {
                                         self.backend.open_edit_server_form(index);
@@ -799,27 +738,27 @@ impl App {
                                 ui.add_space(2.0);
                                 return;
                             };
-                            let selected_index = self.selected_session_index(server_index);
-                            let sessions = self
-                                .terminal_pages
-                                .get(server_index)
-                                .map(|items| {
-                                    items
-                                        .iter()
-                                        .enumerate()
-                                        .map(|(index, terminal)| {
-                                            let label = if terminal.connected {
-                                                format!("{}@{}", terminal.username, terminal.host)
-                                            } else if items.len() > 1 {
-                                                format!("\u{672a}\u{8fde}\u{63a5} {}", index + 1)
-                                            } else {
-                                                "\u{672a}\u{8fde}\u{63a5}".to_string()
-                                            };
-                                            (index, terminal.connected, label)
-                                        })
-                                        .collect::<Vec<_>>()
+                            let Some(workspace) = self.backend.workspaces.get(server_index) else {
+                                ui.add_space(2.0);
+                                return;
+                            };
+                            let selected_index = workspace.selected_session;
+                            let session_count = workspace.sessions.len();
+                            let sessions = workspace
+                                .sessions
+                                .iter()
+                                .enumerate()
+                                .map(|(index, terminal)| {
+                                    let label = if terminal.connected {
+                                        format!("{}@{}", terminal.username, terminal.host)
+                                    } else if session_count > 1 {
+                                        format!("\u{672a}\u{8fde}\u{63a5} {}", index + 1)
+                                    } else {
+                                        "\u{672a}\u{8fde}\u{63a5}".to_string()
+                                    };
+                                    (index, terminal.connected, label)
                                 })
-                                .unwrap_or_default();
+                                .collect::<Vec<_>>();
 
                             for (index, connected, label) in sessions {
                                 let response = tab_chip(ui, index, &label, index == selected_index, connected);
@@ -828,8 +767,8 @@ impl App {
                                     break;
                                 }
                                 if response.tab_response.clicked() {
-                                    if let Some(selected) = self.selected_terminal_sessions.get_mut(server_index) {
-                                        *selected = index;
+                                    if let Some(workspace) = self.backend.workspaces.get_mut(server_index) {
+                                        workspace.select_session(index);
                                     }
                                 }
                                 ui.add_space(4.0);
@@ -1456,10 +1395,10 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
-        self.sync_terminal_pages();
+        self.sync_workspaces();
         let mut connected_servers = Vec::new();
-        for (server_index, sessions) in self.terminal_pages.iter_mut().enumerate() {
-            for terminal in sessions {
+        for (server_index, workspace) in self.backend.workspaces.iter_mut().enumerate() {
+            for terminal in &mut workspace.sessions {
                 if terminal.poll_events(ctx) {
                     connected_servers.push(server_index);
                 }

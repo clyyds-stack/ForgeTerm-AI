@@ -268,6 +268,7 @@ AI 设置弹窗打开时必须把已保存的 API Key 解密后填回 `API Key` 
 
 已确认后续最值得优先优化的架构问题是把“每台服务器的一整页状态”加深为 `ServerWorkspace` 模块。服务器页面状态包括该服务器的终端会话列表、当前会话、连接状态、服务器指标、文件管理状态、SFTP worker/cache 和传输进度。文件管理状态跟随服务器 workspace，而不是跟随单个终端 session。后续重构按 `SERVER_WORKSPACE_REFACTOR_PLAN.md` 拆小提交执行；不要继续让 `App.terminal_pages`、`App.selected_terminal_sessions`、`DesktopBackend.file_manager`、`DesktopBackend.file_cache`、`DesktopBackend.sftp_worker`、`DesktopBackend.server_metrics` 长期分散维护同一个服务器页面概念。
 2026-06-24 已完成第一步：新增 `crates/desktop/src/workspace.rs`，定义 `ServerWorkspace` 和 `FileWorkspace`。当前只是建立模块形状，尚未迁移 `App`/`DesktopBackend` 中的真实状态；后续继续按计划逐步搬迁，避免一次性大改。
+2026-06-24 已完成第二步：终端会话列表和当前会话索引已迁移到 `DesktopBackend.workspaces[*].sessions` / `selected_session`，`App` 不再持有 `terminal_pages` 和 `selected_terminal_sessions`。后续不要把终端会话状态重新放回 `App`。
 
 每次完成较大改动后，至少运行：
 

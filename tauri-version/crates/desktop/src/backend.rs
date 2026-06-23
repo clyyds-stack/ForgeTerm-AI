@@ -15,7 +15,7 @@ use crate::remote_files::{
     SftpWorkerRequest, SftpWorkerTx,
 };
 use crate::remote_status::{self, ServerMetrics};
-use crate::terminal::widget::TerminalPanel;
+use crate::workspace::ServerWorkspace;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ServerProfile {
@@ -119,6 +119,7 @@ impl TransferProgressState {
 
 pub struct DesktopBackend {
     pub servers: Vec<ServerProfile>,
+    pub workspaces: Vec<ServerWorkspace>,
     pub selected_server: Option<usize>,
     pub server_search: String,
     pub show_server_form: bool,
@@ -166,9 +167,15 @@ impl DesktopBackend {
             Err(error) => (Vec::new(), format!("加载服务器失败：{error}")),
         };
         let server_metrics = vec![None; servers.len()];
+        let workspaces = servers
+            .iter()
+            .cloned()
+            .map(ServerWorkspace::new)
+            .collect::<Vec<_>>();
 
         Self {
             servers,
+            workspaces,
             selected_server: None,
             server_search: String::new(),
             show_server_form: false,
@@ -206,6 +213,21 @@ impl DesktopBackend {
     }
 
     pub fn sync_server_state(&mut self) {
+        while self.workspaces.len() < self.servers.len() {
+            let Some(server) = self.servers.get(self.workspaces.len()).cloned() else {
+                break;
+            };
+            self.workspaces.push(ServerWorkspace::new(server));
+        }
+        while self.workspaces.len() > self.servers.len() {
+            if let Some(mut workspace) = self.workspaces.pop() {
+                workspace.disconnect_all_sessions();
+                workspace.clear_file_workspace();
+            }
+        }
+        for (workspace, server) in self.workspaces.iter_mut().zip(self.servers.iter()) {
+            workspace.server = server.clone();
+        }
         while self.server_metrics.len() < self.servers.len() {
             self.server_metrics.push(None);
         }
@@ -346,6 +368,12 @@ impl DesktopBackend {
 
         if let Err(error) = self.persist_servers() {
             self.servers = old_servers;
+            self.workspaces = self
+                .servers
+                .iter()
+                .cloned()
+                .map(ServerWorkspace::new)
+                .collect();
             self.server_metrics = old_metrics;
             self.status_message = format!("操作失败：{error}");
             return;
@@ -368,7 +396,7 @@ impl DesktopBackend {
         self.show_server_form = false;
     }
 
-    pub fn delete_server(&mut self, terminal: &mut TerminalPanel, index: usize) {
+    pub fn delete_server(&mut self, index: usize) {
         if index >= self.servers.len() {
             self.status_message = "请选择有效服务器".to_string();
             return;
@@ -378,6 +406,11 @@ impl DesktopBackend {
         let old_metrics = self.server_metrics.clone();
         let old_selected = self.selected_server;
         let was_selected = self.selected_server == Some(index);
+        if index < self.workspaces.len() {
+            let mut workspace = self.workspaces.remove(index);
+            workspace.disconnect_all_sessions();
+            workspace.clear_file_workspace();
+        }
         self.servers.remove(index);
         if index < self.server_metrics.len() {
             self.server_metrics.remove(index);
@@ -397,7 +430,6 @@ impl DesktopBackend {
         }
 
         if was_selected {
-            terminal.disconnect_and_clear();
             self.stop_tunnel();
             self.clear_file_manager();
             self.show_server_form = false;

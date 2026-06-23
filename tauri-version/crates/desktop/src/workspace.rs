@@ -74,6 +74,12 @@ impl ServerWorkspace {
     pub fn clear_file_workspace(&mut self) {
         self.files.clear();
     }
+
+    pub fn disconnect_all_sessions(&mut self) {
+        for terminal in &mut self.sessions {
+            terminal.disconnect_and_clear();
+        }
+    }
 }
 
 pub struct FileWorkspace {
