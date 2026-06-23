@@ -474,6 +474,7 @@ The current-server status card must not overlap the bottom action area. When rea
 终端中文输入规则：不要再做自绘输入控件。终端屏幕可以继续自绘，但命令输入必须使用真实 `egui::TextEdit` 文本控件承载，让系统光标、中文 IME、候选框、Ctrl+A、光标移动、撤销/重做等能力由成熟控件处理。不要回退到手动画输入文字、手动画光标、手动设置 `PlatformOutput.ime` 或手动消费 `ImeEvent::Commit` 的方案。
 终端必须按真实 SSH PTY 交互实现：终端获得焦点后，普通文本、中文 IME 提交文本、空格、Tab、方向键、Home/End、PageUp/PageDown、Backspace/Delete、Esc、Enter 等都要直接发送到远端 PTY，而不是依赖页面检测或只在本地输入框攒一行再提交。这样 apt/dialog/ncurses 等全屏交互页面才能选择和确认。
 终端 Enter 处理顺序必须是：输入框有内容时先提交这行输入，用于普通命令和中文 AI 请求；输入框为空时 Enter 才作为真实 PTY 控制键发送给远端，用于 apt/dialog/ncurses 的确认操作。
+终端输入框有本地内容时，Delete/Backspace/方向键等编辑键必须交给 `TextEdit` 编辑当前输入，不能同时直通远端或清空 `input_buffer`，否则会出现删除一个字符后整段输入被隐藏的问题。
 
 服务器列表交互规则：左侧服务器行必须单击就切换页面，不能需要双击。服务器行的信息区域负责切换，右侧连接/删除/编辑按钮只处理各自动作，避免整行点击响应和按钮响应叠在一起导致第一次点击被焦点或子控件吃掉。
 

@@ -283,7 +283,7 @@ impl TerminalPanel {
             };
         }
         if input_response.has_focus() || response.has_focus() {
-            if self.forward_terminal_input_events(ctx) {
+            if self.input_buffer.is_empty() && self.forward_terminal_input_events(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(120));
                 return TerminalRenderResult {
                     submitted_line: self.submitted_line.take(),
@@ -413,9 +413,6 @@ impl TerminalPanel {
                 }
             }
         });
-        if forwarded {
-            self.input_buffer.clear();
-        }
         forwarded
     }
 
