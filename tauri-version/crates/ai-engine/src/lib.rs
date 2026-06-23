@@ -5,7 +5,6 @@ pub mod model_catalog;
 pub mod models;
 pub mod prompts;
 pub mod providers;
-pub mod local_commands;
 pub mod safety;
 pub mod store;
 

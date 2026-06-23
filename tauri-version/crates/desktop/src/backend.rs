@@ -1,7 +1,6 @@
 use ai_engine::config::{AiEngineConfig, ProviderConfig};
 use ai_engine::engine::AiEngine;
 use ai_engine::fetch_model_ids;
-use ai_engine::local_commands;
 use ai_engine::models::{CommandSuggestionData, TerminalAgentContext};
 use ai_engine::store::AiStore;
 use serde::{Deserialize, Serialize};
@@ -140,6 +139,7 @@ pub struct DesktopBackend {
     pub pending_suggestion: Option<CommandSuggestionData>,
     pub editable_command: String,
     pub show_command_dialog: bool,
+    pub error_dialog: Option<String>,
     pub file_manager: FileManagerState,
     file_cache: HashMap<String, RemoteDirectoryListing>,
     pub server_metrics: Vec<Option<ServerMetrics>>,
@@ -188,6 +188,7 @@ impl DesktopBackend {
             pending_suggestion: None,
             editable_command: String::new(),
             show_command_dialog: false,
+            error_dialog: None,
             file_manager: FileManagerState::default(),
             file_cache: HashMap::new(),
             server_metrics,
@@ -441,6 +442,7 @@ impl DesktopBackend {
         self.show_tunnel_dialog = false;
         self.show_ai_settings = false;
         self.show_command_dialog = false;
+        self.error_dialog = None;
     }
 
     pub fn refresh_files_current_path(&mut self) {
@@ -1110,27 +1112,21 @@ impl DesktopBackend {
     }
 
     pub fn start_ai_suggestion(&mut self, input: String, terminal_output: String) {
-        if let Some(suggestion) = local_commands::suggest_local_command(&input) {
-            self.editable_command = suggestion.command.clone();
-            self.pending_suggestion = Some(suggestion);
-            self.close_popups();
-            self.show_command_dialog = true;
-            self.status_message = "已生成命令".to_string();
-            return;
-        }
-
         let store = AiStore::new(app_data_dir());
         let config = self.ai_config.clone();
         let api_key = match store.decrypt_config_api_key(&config) {
             Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
             Ok(_) => {
                 self.ai_configured = false;
-                self.open_ai_settings();
-                self.status_message = "状态已更新".to_string();
+                self.close_popups();
+                self.error_dialog = Some("请先配置 AI 后再使用中文执行命令。".to_string());
+                self.status_message = "请先配置 AI".to_string();
                 return;
             }
             Err(error) => {
-                self.status_message = format!("操作失败：{error}");
+                self.close_popups();
+                self.error_dialog = Some(format!("AI 配置读取失败：{error}"));
+                self.status_message = "操作失败".to_string();
                 return;
             }
         };

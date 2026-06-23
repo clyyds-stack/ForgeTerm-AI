@@ -226,7 +226,7 @@ impl App {
             }
             if !self.backend.ai_configured {
                 self.backend.status_message = "请先配置 AI".to_string();
-                self.backend.open_ai_settings();
+                self.backend.error_dialog = Some("请先配置 AI 后再使用中文执行命令。".to_string());
                 return;
             }
             let terminal_output = self
@@ -1401,6 +1401,38 @@ impl App {
                 });
             });
     }
+
+    fn render_error_dialog(&mut self, ctx: &Context) {
+        let Some(message) = self.backend.error_dialog.clone() else {
+            return;
+        };
+        let pos = popup_pos(ctx, &mut self.command_dialog_pos, Vec2::new(380.0, 150.0));
+        egui::Window::new("error_dialog")
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .fixed_pos(pos)
+            .fixed_size(Vec2::new(380.0, 150.0))
+            .frame(
+                Frame::NONE
+                    .fill(TokyoNight::ELEVATED)
+                    .stroke(Stroke::new(1.0, TokyoNight::LINE))
+                    .corner_radius(4.0)
+                    .inner_margin(Margin::same(18)),
+            )
+            .show(ctx, |ui| {
+                drag_popup_title_bar(ui, &mut self.command_dialog_pos, 340.0);
+                ui.label(RichText::new("操作失败").size(15.0).color(TokyoNight::FG_STRONG).strong());
+                ui.add_space(10.0);
+                ui.label(RichText::new(message).size(12.5).color(TokyoNight::FG));
+                ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
+                    ui.add_space(8.0);
+                    if primary_button(ui, "确定").clicked() {
+                        self.backend.error_dialog = None;
+                    }
+                });
+            });
+    }
 }
 
 impl eframe::App for App {
@@ -1433,6 +1465,7 @@ impl eframe::App for App {
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
         self.render_command_dialog(ctx);
+        self.render_error_dialog(ctx);
     }
 }
 
