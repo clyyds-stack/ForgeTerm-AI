@@ -190,7 +190,7 @@ impl AiEngine {
             .chat_stream(
                 &messages,
                 config.behavior.output_analysis_temperature,
-                None,
+                Some(220),
                 event_tx,
             )
             .await

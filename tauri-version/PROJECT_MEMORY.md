@@ -490,6 +490,7 @@ The current-server status card must not overlap the bottom action area. When rea
 
 终端选中文本后，右键菜单必须提供 `解释` 操作。点击后使用已配置的 AI 对当前选中文本做中文解释，并在居中深色弹窗中展示结果；不生成命令、不执行命令。未配置 AI/API Key 时直接弹窗报错，不能显示假解释或把选中文本当本地命令执行。
 AI 解释弹窗只显示解释正文，不要显示 `建议`/`recovery` 区块；后续操作建议由用户用中文在终端输入请求触发命令生成，不在解释弹窗里展示。
+AI 解释必须简短克制：正常终端信息只用 1-2 句说明含义，不要输出 Markdown、表格、标题、长报告或命令块。只有选中文本明确包含错误、失败、异常、风险时，才允许额外显示一行 `建议：...`；没有错误时不要建议。
 
 AI Provider 解析 OpenAI 兼容响应时不能只读取 `choices[0].message.content` 字符串。必须兼容字符串 content、数组 content、`reasoning_content`，以及流式 delta 中的同类字段，避免兼容服务返回合法内容时误报 `Parse error: No content in response`。
 

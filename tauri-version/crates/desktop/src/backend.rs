@@ -139,6 +139,51 @@ fn apply_listing_to_files(files: &mut FileWorkspace, listing: RemoteDirectoryLis
     files.pending_list = None;
 }
 
+fn sanitize_ai_explanation(mut explanation: OutputAnalysisData) -> OutputAnalysisData {
+    explanation.analysis = compact_ai_text(&explanation.analysis);
+    explanation.recovery = String::new();
+    explanation
+}
+
+fn compact_ai_text(text: &str) -> String {
+    let mut lines = Vec::new();
+    let mut in_code_block = false;
+    for raw_line in text.lines() {
+        if raw_line.trim().starts_with("```") {
+            in_code_block = !in_code_block;
+            continue;
+        }
+        if in_code_block {
+            continue;
+        }
+        let line = raw_line
+            .trim()
+            .trim_start_matches('#')
+            .trim_start_matches(['-', '*', '•', '>', '|'])
+            .trim()
+            .trim_matches('`')
+            .trim()
+            .to_string();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("建议") && !line.starts_with("建议：") {
+            continue;
+        }
+        lines.push(line);
+        if lines.len() >= 3 {
+            break;
+        }
+    }
+
+    let mut result = lines.join("\n");
+    if result.chars().count() > 260 {
+        result = result.chars().take(257).collect::<String>();
+        result.push_str("...");
+    }
+    result
+}
+
 pub struct DesktopBackend {
     pub servers: Vec<ServerProfile>,
     pub workspaces: Vec<ServerWorkspace>,
@@ -1073,7 +1118,7 @@ impl DesktopBackend {
         self.ai_explanation_rx = None;
         match result {
             Ok(explanation) => {
-                self.ai_explanation = Some(explanation);
+                self.ai_explanation = Some(sanitize_ai_explanation(explanation));
                 self.close_popups();
                 self.show_ai_explanation_dialog = true;
                 self.status_message = "AI 解释完成".to_string();
@@ -1537,6 +1582,28 @@ fn app_data_dir() -> PathBuf {
 
 fn servers_path() -> PathBuf {
     app_data_dir().join("servers.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_ai_text_removes_markdown_noise() {
+        let text = "### 解释\n- 这是磁盘使用情况，整体正常。\n\n```bash\ndf -h\n```";
+
+        assert_eq!(compact_ai_text(text), "解释\n这是磁盘使用情况，整体正常。");
+    }
+
+    #[test]
+    fn compact_ai_text_keeps_only_short_suggestion_line() {
+        let text = "这是错误日志，服务启动失败。\n建议：检查端口是否被占用。\n建议下一步执行很多命令";
+
+        assert_eq!(
+            compact_ai_text(text),
+            "这是错误日志，服务启动失败。\n建议：检查端口是否被占用。"
+        );
+    }
 }
 
 fn is_natural_language_request(input: &str) -> bool {
