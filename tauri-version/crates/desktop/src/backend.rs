@@ -1334,6 +1334,33 @@ impl DesktopBackend {
         }
     }
 
+    pub fn poll_realtime_server_metrics(&mut self) -> bool {
+        if self.status_rx.is_some() {
+            return false;
+        }
+        let Some(index) = self.selected_server else {
+            return false;
+        };
+        let Some(workspace) = self.workspaces.get(index) else {
+            return false;
+        };
+        if !workspace
+            .selected_terminal()
+            .is_some_and(|terminal| terminal.connected)
+        {
+            return false;
+        }
+        let should_refresh = workspace
+            .last_metrics_refresh
+            .map(|last| last.elapsed() >= Duration::from_secs(2))
+            .unwrap_or(true);
+        if !should_refresh {
+            return false;
+        }
+        self.refresh_server_metrics_silent(index);
+        true
+    }
+
     pub fn stop_tunnel(&mut self) {
         self.tunnel_handle = None;
         self.tunnel_active = false;
@@ -1633,13 +1660,29 @@ impl DesktopBackend {
     }
 
     pub fn refresh_server_metrics(&mut self, index: usize) {
+        self.start_server_metrics_refresh(index, true);
+    }
+
+    fn refresh_server_metrics_silent(&mut self, index: usize) {
+        self.start_server_metrics_refresh(index, false);
+    }
+
+    fn start_server_metrics_refresh(&mut self, index: usize, update_status: bool) {
+        if self.status_rx.is_some() {
+            return;
+        }
         let Some(server) = self.servers.get(index).cloned() else {
             self.status_message = "状态已更新".to_string();
             return;
         };
         let (tx, rx) = mpsc::channel();
         self.status_rx = Some(rx);
-        self.status_message = "状态已更新".to_string();
+        if let Some(workspace) = self.workspaces.get_mut(index) {
+            workspace.last_metrics_refresh = Some(Instant::now());
+        }
+        if update_status {
+            self.status_message = "状态已更新".to_string();
+        }
         thread::Builder::new()
             .name("remote-server-status".to_string())
             .spawn(move || {
@@ -1647,7 +1690,6 @@ impl DesktopBackend {
             })
             .ok();
     }
-
     fn clear_file_manager(&mut self) {
         if let Some(files) = self.current_files_mut() {
             files.clear();

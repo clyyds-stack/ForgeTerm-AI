@@ -412,7 +412,7 @@ impl App {
                     })
                     .is_some();
                 let status_actions_gap = 12.0;
-                let server_status_height = if status_has_metrics { 184.0 } else { 96.0 };
+                let server_status_height = if status_has_metrics { 218.0 } else { 96.0 };
                 let reserved_bottom = actions_height + server_status_height + status_actions_gap;
                 let top_rect = Rect::from_min_max(
                     sidebar_rect.min,
@@ -659,6 +659,12 @@ impl App {
                                 metric_bar(ui, "CPU", metrics.cpu_percent);
                                 metric_bar(ui, "内存", metrics.memory_percent);
                                 metric_bar(ui, "磁盘", metrics.disk_percent);
+                                if let Some(rx) = metrics.rx_bytes_per_sec {
+                                    compact_pair(ui, "下行", &format_rate(rx));
+                                }
+                                if let Some(tx) = metrics.tx_bytes_per_sec {
+                                    compact_pair(ui, "上行", &format_rate(tx));
+                                }
                                 if let Some(load) = metrics.load_average.as_deref() {
                                     ui.add_space(2.0);
                                     compact_pair(ui, "负载", load);
@@ -1789,6 +1795,12 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.backend.poll_server_status();
+        if self.backend.poll_realtime_server_metrics() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        if self.current_terminal().is_some_and(|terminal| terminal.connected) {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
         self.render_title_bar(ctx);
         self.render_status_bar(ctx);
         self.render_shell(ctx);
@@ -2229,6 +2241,21 @@ fn compact_pair(ui: &mut Ui, label: &str, value: &str) {
                 .monospace(),
         );
     });
+}
+
+fn format_rate(bytes_per_sec: f32) -> String {
+    const KB: f32 = 1024.0;
+    const MB: f32 = KB * 1024.0;
+    const GB: f32 = MB * 1024.0;
+    if bytes_per_sec >= GB {
+        format!("{:.1} GB/s", bytes_per_sec / GB)
+    } else if bytes_per_sec >= MB {
+        format!("{:.1} MB/s", bytes_per_sec / MB)
+    } else if bytes_per_sec >= KB {
+        format!("{:.1} KB/s", bytes_per_sec / KB)
+    } else {
+        format!("{:.0} B/s", bytes_per_sec)
+    }
 }
 
 fn popup_pos(ctx: &Context, stored: &mut Option<Pos2>, size: Vec2) -> Pos2 {

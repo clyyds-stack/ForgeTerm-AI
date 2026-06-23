@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use crate::backend::{FileEditorState, FileManagerState, ServerProfile, TransferProgressState};
 use crate::remote_files::{
@@ -13,6 +14,7 @@ pub struct ServerWorkspace {
     pub sessions: Vec<TerminalPanel>,
     pub selected_session: usize,
     pub metrics: Option<ServerMetrics>,
+    pub last_metrics_refresh: Option<Instant>,
     pub files: FileWorkspace,
 }
 
@@ -23,6 +25,7 @@ impl ServerWorkspace {
             sessions: vec![TerminalPanel::default()],
             selected_session: 0,
             metrics: None,
+            last_metrics_refresh: None,
             files: FileWorkspace::default(),
         }
     }
