@@ -209,21 +209,57 @@ fn compact_ai_text(text: &str) -> String {
         let Some(line) = trim_ai_meta_advice(&line) else {
             continue;
         };
+        if is_ai_instruction_echo(&line) {
+            continue;
+        }
         if line.starts_with("建议") && !line.starts_with("建议：") {
             continue;
         }
         lines.push(line);
+        if lines.len() >= 2 && !lines.last().is_some_and(|line| line.starts_with("建议：")) {
+            break;
+        }
         if lines.len() >= 3 {
             break;
         }
     }
 
     let mut result = lines.join("\n");
-    if result.chars().count() > 260 {
-        result = result.chars().take(257).collect::<String>();
+    if result.chars().count() > 180 {
+        result = result.chars().take(177).collect::<String>();
         result.push_str("...");
     }
     result
+}
+
+fn is_ai_instruction_echo(line: &str) -> bool {
+    let normalized = line
+        .replace('，', ",")
+        .replace('。', ".")
+        .replace('：', ":")
+        .to_lowercase();
+    let instruction_markers = [
+        "我们需要",
+        "我需要",
+        "需要用",
+        "要求",
+        "1-2句",
+        "1到2句",
+        "不要输出",
+        "不要 markdown",
+        "no markdown",
+        "plain chinese",
+        "selected output",
+    ];
+    let has_instruction_marker = instruction_markers
+        .iter()
+        .any(|marker| normalized.contains(marker));
+    let talks_about_answer_shape = normalized.contains("解释")
+        || normalized.contains("输出")
+        || normalized.contains("建议")
+        || normalized.contains("markdown")
+        || normalized.contains("句");
+    has_instruction_marker && talks_about_answer_shape
 }
 
 fn trim_ai_meta_advice(line: &str) -> Option<String> {
@@ -2104,6 +2140,16 @@ mod tests {
         let text = "这段输出表示目录列表读取成功，因此不需要添加建议。\n无需建议。";
 
         assert_eq!(compact_ai_text(text), "这段输出表示目录列表读取成功");
+    }
+
+    #[test]
+    fn compact_ai_text_removes_prompt_echo() {
+        let text = "文件系统的磁盘使用情况，用户输入只有命令和输出，没有错误或警告。\n我们需要用1-2句中文解释输出内容。由于没有错误或异常，不需要添加建议。";
+
+        assert_eq!(
+            compact_ai_text(text),
+            "文件系统的磁盘使用情况，用户输入只有命令和输出，没有错误或警告。"
+        );
     }
 
     #[test]

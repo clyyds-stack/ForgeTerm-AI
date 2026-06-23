@@ -1052,7 +1052,7 @@ impl App {
             .ai_explanation_anchor
             .unwrap_or_else(|| egui::pos2(bounds.min.x + 24.0, bounds.min.y + 42.0));
         let width = 360.0_f32.min((bounds.width() - margin * 2.0).max(190.0));
-        let max_height = (bounds.height() * 0.58).clamp(64.0, 220.0);
+        let max_height = (bounds.height() * 0.75).clamp(76.0, 300.0);
         let height = if loading {
             36.0_f32
         } else {
@@ -3016,7 +3016,7 @@ fn ai_explanation_tip_height(text: &str, width: f32) -> f32 {
         .map(|line| (line.chars().count().max(1) + chars_per_line - 1) / chars_per_line)
         .sum::<usize>()
         .max(1);
-    (34.0 + visual_lines as f32 * 18.0).clamp(58.0, 220.0)
+    (38.0 + visual_lines as f32 * 18.0).clamp(62.0, 300.0)
 }
 
 fn strip_risk_prefix(text: &str) -> String {
