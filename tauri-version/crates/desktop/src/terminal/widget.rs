@@ -265,7 +265,18 @@ impl TerminalPanel {
         if response.clicked() {
             input_response.request_focus();
         }
-        if should_submit_terminal_input(
+        if input_response.has_focus() || response.has_focus() {
+            if self.forward_terminal_input_events(ctx) {
+                ctx.request_repaint_after(Duration::from_millis(120));
+                return TerminalRenderResult {
+                    submitted_line: self.submitted_line.take(),
+                    selected_text: self.selected_text(),
+                    selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
+                    response,
+                };
+            }
+        }
+        if !self.connected && should_submit_terminal_input(
             enter_pressed,
             input_response.has_focus(),
             input_response.lost_focus(),
@@ -348,6 +359,47 @@ impl TerminalPanel {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.input_buffer.clear();
         }
+    }
+
+    fn forward_terminal_input_events(&mut self, ctx: &egui::Context) -> bool {
+        if !self.connected {
+            return false;
+        }
+        let mut forwarded = false;
+        ctx.input_mut(|input| {
+            let has_text_space = input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::Text(text) if text == " "));
+            for event in &input.events {
+                match event {
+                    egui::Event::Text(text) if !text.is_empty() => {
+                        self.send_raw(text);
+                        forwarded = true;
+                    }
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => {
+                        if *key == Key::Space && has_text_space {
+                            continue;
+                        }
+                        let sequence = terminal_control_key_sequence(*key, *modifiers);
+                        if let Some(sequence) = sequence {
+                            self.send_raw(sequence);
+                            forwarded = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        });
+        if forwarded {
+            self.input_buffer.clear();
+        }
+        forwarded
     }
 
     fn submit_line(&mut self) {
@@ -530,6 +582,35 @@ fn terminal_enter_pressed(ui: &Ui) -> bool {
     })
 }
 
+fn terminal_control_key_sequence(key: Key, modifiers: Modifiers) -> Option<&'static str> {
+    if modifiers.ctrl || modifiers.alt || modifiers.mac_cmd || modifiers.command {
+        return None;
+    }
+    match key {
+        Key::ArrowUp => Some("\x1b[A"),
+        Key::ArrowDown => Some("\x1b[B"),
+        Key::ArrowRight => Some("\x1b[C"),
+        Key::ArrowLeft => Some("\x1b[D"),
+        Key::Tab => {
+            if modifiers.shift {
+                Some("\x1b[Z")
+            } else {
+                Some("\t")
+            }
+        }
+        Key::Space => Some(" "),
+        Key::Enter => Some("\r"),
+        Key::Escape => Some("\x1b"),
+        Key::Home => Some("\x1b[H"),
+        Key::End => Some("\x1b[F"),
+        Key::PageUp => Some("\x1b[5~"),
+        Key::PageDown => Some("\x1b[6~"),
+        Key::Backspace => Some("\x7f"),
+        Key::Delete => Some("\x1b[3~"),
+        _ => None,
+    }
+}
+
 fn should_submit_terminal_input(
     enter_pressed: bool,
     input_has_focus: bool,
@@ -659,6 +740,27 @@ mod tests {
 
         assert!(is_plain_enter_event(&plain));
         assert!(!is_plain_enter_event(&ctrl));
+    }
+
+    #[test]
+    fn terminal_control_keys_map_to_pty_sequences() {
+        assert_eq!(
+            terminal_control_key_sequence(Key::ArrowDown, Modifiers::NONE),
+            Some("\x1b[B")
+        );
+        assert_eq!(
+            terminal_control_key_sequence(Key::Tab, Modifiers::NONE),
+            Some("\t")
+        );
+        assert_eq!(
+            terminal_control_key_sequence(Key::Enter, Modifiers::NONE),
+            Some("\r")
+        );
+        assert_eq!(
+            terminal_control_key_sequence(Key::Space, Modifiers::NONE),
+            Some(" ")
+        );
+        assert_eq!(terminal_control_key_sequence(Key::Tab, Modifiers::CTRL), None);
     }
 
     #[test]
