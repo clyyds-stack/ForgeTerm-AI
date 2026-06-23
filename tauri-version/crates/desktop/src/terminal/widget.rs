@@ -263,6 +263,28 @@ impl TerminalPanel {
             paint_terminal_caret(ui, caret);
         }
         if response.has_focus() {
+            let ime_rect = terminal_ime_rect(
+                terminal_rect,
+                origin,
+                cell_width,
+                cell_height,
+                if self.connected && !screen.hide_cursor() {
+                    Some(screen.cursor_position())
+                } else {
+                    None
+                },
+                &self.input_buffer,
+            );
+            let to_global = ui
+                .ctx()
+                .layer_transform_to_global(ui.layer_id())
+                .unwrap_or_default();
+            ctx.output_mut(|output| {
+                output.ime = Some(egui::output::IMEOutput {
+                    rect: to_global * terminal_rect,
+                    cursor_rect: to_global * ime_rect,
+                });
+            });
             if self.copy_terminal_selection(ctx) {
                 ctx.request_repaint_after(Duration::from_millis(250));
                 return self.submitted_line.take();
@@ -320,6 +342,11 @@ impl TerminalPanel {
         for event in events {
             match event {
                 egui::Event::Text(text) => {
+                    if !text.chars().any(|character| character.is_control()) {
+                        self.input_buffer.push_str(&text);
+                    }
+                }
+                egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
                     if !text.chars().any(|character| character.is_control()) {
                         self.input_buffer.push_str(&text);
                     }
@@ -527,6 +554,30 @@ fn terminal_grid_point(
     } else {
         None
     }
+}
+
+fn terminal_ime_rect(
+    terminal_rect: Rect,
+    origin: Pos2,
+    cell_width: f32,
+    cell_height: f32,
+    cursor: Option<(u16, u16)>,
+    input_buffer: &str,
+) -> Rect {
+    let cursor_pos = if let Some((row, col)) = cursor {
+        let input_cols = terminal_display_width(input_buffer) as f32;
+        Pos2::new(
+            origin.x + (col as f32 + input_cols) * cell_width,
+            origin.y + row as f32 * cell_height,
+        )
+    } else {
+        origin
+    };
+    let min = Pos2::new(
+        cursor_pos.x.clamp(terminal_rect.left(), terminal_rect.right() - cell_width),
+        cursor_pos.y.clamp(terminal_rect.top(), terminal_rect.bottom() - cell_height),
+    );
+    Rect::from_min_size(min, Vec2::new(cell_width, cell_height))
 }
 
 fn ordered_points(a: GridPoint, b: GridPoint) -> (GridPoint, GridPoint) {
