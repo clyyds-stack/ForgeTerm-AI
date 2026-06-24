@@ -892,6 +892,7 @@ impl DesktopBackend {
         let old_servers = self.servers.clone();
         let old_selected = self.selected_server;
         let was_selected = self.selected_server == Some(index);
+        self.clear_server_runtime_cache(index);
         if index < self.workspaces.len() {
             let mut workspace = self.workspaces.remove(index);
             workspace.disconnect_all_sessions();
@@ -922,7 +923,27 @@ impl DesktopBackend {
             self.clear_file_manager();
             self.show_server_form = false;
         }
+        self.sync_current_ai_projection();
         self.status_message = "服务器已删除".to_string();
+    }
+
+    fn clear_server_runtime_cache(&mut self, index: usize) {
+        self.deferred_connection_refreshes.retain_mut(|refresh| {
+            if refresh.server_index == index {
+                return false;
+            }
+            if refresh.server_index > index {
+                refresh.server_index -= 1;
+            }
+            true
+        });
+        self.status_rx = None;
+        if let Some(workspace) = self.workspaces.get_mut(index) {
+            workspace.metrics = None;
+            workspace.last_metrics_refresh = None;
+            workspace.ai = ServerAiState::default();
+            workspace.clear_file_workspace();
+        }
     }
 
     pub fn request_delete_server(&mut self, index: usize) {
@@ -2038,5 +2059,67 @@ mod tests {
             backend.workspaces[0].metrics.as_ref().unwrap().cpu_percent,
             Some(1.0)
         );
+    }
+
+    #[test]
+    fn deleting_server_clears_cached_workspace_and_pending_refresh() {
+        let mut backend = DesktopBackend::new();
+        backend.servers = vec![ServerProfile {
+            name: "cached".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: "pw".to_string(),
+        }];
+        backend.sync_server_state();
+        backend.selected_server = Some(0);
+        backend.workspaces[0].metrics = Some(ServerMetrics {
+            cpu_percent: Some(1.0),
+            memory_percent: Some(2.0),
+            disk_percent: Some(3.0),
+            rx_bytes_per_sec: None,
+            tx_bytes_per_sec: None,
+            load_average: None,
+            updated_at_epoch: 1,
+        });
+        backend.workspaces[0].ai.busy = true;
+        backend.schedule_connection_refresh(0);
+        let (_tx, rx) = mpsc::channel();
+        backend.status_rx = Some(rx);
+
+        backend.clear_server_runtime_cache(0);
+
+        assert!(backend.deferred_connection_refreshes.is_empty());
+        assert!(backend.status_rx.is_none());
+        assert!(backend.workspaces[0].metrics.is_none());
+        assert!(!backend.workspaces[0].ai.busy);
+    }
+
+    #[test]
+    fn deleting_server_reindexes_pending_refreshes_after_deleted_server() {
+        let mut backend = DesktopBackend::new();
+        backend.servers = vec![
+            ServerProfile {
+                name: "deleted".to_string(),
+                host: "127.0.0.1".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "pw".to_string(),
+            },
+            ServerProfile {
+                name: "remaining".to_string(),
+                host: "127.0.0.2".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "pw".to_string(),
+            },
+        ];
+        backend.sync_server_state();
+        backend.schedule_connection_refresh(1);
+
+        backend.clear_server_runtime_cache(0);
+
+        assert_eq!(backend.deferred_connection_refreshes.len(), 1);
+        assert_eq!(backend.deferred_connection_refreshes[0].server_index, 0);
     }
 }
