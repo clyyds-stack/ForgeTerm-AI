@@ -15,17 +15,18 @@ pub async fn fetch_model_ids(
     api_key: &str,
     timeout_seconds: u64,
 ) -> Result<Vec<String>, String> {
-    if api_key.trim().is_empty() {
-        return Err("API Key 不能为空".to_string());
-    }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(timeout_seconds.max(1)))
         .build()
         .map_err(|error| format!("HTTP 客户端创建失败: {error}"))?;
     let url = format!("{}/models", base_url.trim_end_matches('/'));
-    let response = client
-        .get(url)
-        .bearer_auth(api_key.trim())
+    let request = client.get(url);
+    let request = if api_key.trim().is_empty() {
+        request
+    } else {
+        request.bearer_auth(api_key.trim())
+    };
+    let response = request
         .send()
         .await
         .map_err(|error| format!("模型列表请求失败: {error}"))?;

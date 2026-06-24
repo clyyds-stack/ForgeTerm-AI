@@ -65,18 +65,20 @@ impl OpenAiCompatibleProvider {
             body["response_format"] = serde_json::json!({ "type": response_format });
         }
 
-        Ok(self
+        let request = self
             .client
             .post(self.chat_url())
-            .header(
+            .header(reqwest::header::CONTENT_TYPE, "application/json");
+        let request = if self.api_key.trim().is_empty() {
+            request
+        } else {
+            request.header(
                 reqwest::header::AUTHORIZATION,
-                format!("Bearer {}", self.api_key),
+                format!("Bearer {}", self.api_key.trim()),
             )
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .json(&body)
-            .timeout(self.timeout)
-            .send()
-            .await?)
+        };
+
+        Ok(request.json(&body).timeout(self.timeout).send().await?)
     }
 }
 
@@ -87,7 +89,7 @@ impl AiProvider for OpenAiCompatibleProvider {
     }
 
     fn is_configured(&self) -> bool {
-        !self.api_key.trim().is_empty()
+        true
     }
 
     async fn chat(

@@ -29,7 +29,7 @@ pub enum AiAction {
 
 impl AiEngine {
     pub fn new(config: AiEngineConfig, api_key: Option<String>) -> Self {
-        let provider = api_key
+        let provider = provider_api_key(&config.provider, api_key)
             .and_then(|api_key| create_provider(&config.provider, api_key).ok())
             .map(Arc::from);
 
@@ -50,12 +50,9 @@ impl AiEngine {
     ) -> AiEngineResult<()> {
         let mut config = self.config.write().await;
         config.provider = provider_config.clone();
-        let provider = match api_key {
-            Some(api_key) if !api_key.trim().is_empty() => {
-                Some(Arc::from(create_provider(&provider_config, api_key)?))
-            }
-            _ => None,
-        };
+        let provider = provider_api_key(&provider_config, api_key)
+            .map(|api_key| create_provider(&provider_config, api_key).map(Arc::from))
+            .transpose()?;
         *self.provider.write().await = provider;
         Ok(())
     }
@@ -262,6 +259,14 @@ impl AiEngine {
         input
             .chars()
             .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    }
+}
+
+fn provider_api_key(config: &ProviderConfig, api_key: Option<String>) -> Option<String> {
+    match api_key {
+        Some(api_key) if !api_key.trim().is_empty() => Some(api_key),
+        _ if config.provider_type == "custom" => Some(String::new()),
+        _ => None,
     }
 }
 

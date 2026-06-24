@@ -87,6 +87,20 @@ fn sanitize_ai_explanation(mut explanation: OutputAnalysisData) -> OutputAnalysi
     explanation
 }
 
+fn provider_allows_empty_api_key(config: &ProviderConfig) -> bool {
+    config.provider_type == "custom"
+}
+
+fn format_ai_error(error: &str) -> String {
+    if error.contains("API key not configured") {
+        "AI API Key 未配置，请在 AI 设置中填写，或使用允许空 Key 的自定义服务".to_string()
+    } else if error.contains("AI response did not contain JSON") {
+        "AI 返回格式不正确，请重试或切换模型".to_string()
+    } else {
+        format!("AI 操作失败：{error}")
+    }
+}
+
 fn compact_ai_text(text: &str) -> String {
     let mut lines = Vec::new();
     let mut in_code_block = false;
@@ -414,7 +428,8 @@ impl DesktopBackend {
         let data_dir = app_data_dir();
         let store = AiStore::new(data_dir.clone());
         let ai_config = store.load_provider_config().unwrap_or_default();
-        let ai_configured = ai_config.api_key_encrypted.is_some();
+        let ai_configured =
+            ai_config.api_key_encrypted.is_some() || provider_allows_empty_api_key(&ai_config);
         let active_ai_model = ai_config.model.clone();
         let (servers, status_message) = match load_servers(&store, data_dir.join("servers.json")) {
             Ok(servers) => (servers, "未连接".to_string()),
@@ -1373,11 +1388,7 @@ impl DesktopBackend {
                     ai.suggestion_rx = None;
                     ai.pending_request.clear();
                 });
-                let message = if error.contains("AI response did not contain JSON") {
-                    "AI ??????????????????".to_string()
-                } else {
-                    format!("?????{error}")
-                };
+                let message = format_ai_error(&error);
                 self.error_dialog = Some(message.clone());
                 self.status_message = message;
             }
@@ -1416,8 +1427,9 @@ impl DesktopBackend {
                     ai.busy = false;
                     ai.explanation_rx = None;
                 });
-                self.error_dialog = Some(format!("AI ?????{error}"));
-                self.status_message = format!("AI ?????{error}");
+                let message = format_ai_error(&error);
+                self.error_dialog = Some(message.clone());
+                self.status_message = message;
             }
         }
         true
@@ -1478,8 +1490,30 @@ impl DesktopBackend {
     pub fn clear_ai_key(&mut self) {
         self.ai_key_input.clear();
         self.ai_config.api_key_encrypted = None;
-        self.ai_configured = false;
+        self.ai_configured = provider_allows_empty_api_key(&self.ai_config);
         self.save_ai_config_without_new_key();
+    }
+
+    fn resolve_ai_api_key(&mut self, store: &AiStore, config: &ProviderConfig) -> Option<String> {
+        match store.decrypt_config_api_key(config) {
+            Ok(Some(api_key)) if !api_key.trim().is_empty() => Some(api_key),
+            Ok(_) if provider_allows_empty_api_key(config) => Some(String::new()),
+            Ok(_) => {
+                self.ai_configured = false;
+                self.close_popups();
+                let message = format_ai_error("API key not configured");
+                self.error_dialog = Some(message.clone());
+                self.status_message = message;
+                None
+            }
+            Err(error) => {
+                self.close_popups();
+                let message = format!("AI 配置读取失败：{error}");
+                self.error_dialog = Some(message.clone());
+                self.status_message = message;
+                None
+            }
+        }
     }
 
     pub fn fetch_available_models(&mut self) {
@@ -1490,6 +1524,7 @@ impl DesktopBackend {
         } else {
             match store.decrypt_config_api_key(&config) {
                 Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
+                Ok(_) if provider_allows_empty_api_key(&config) => String::new(),
                 Ok(_) => {
                     self.status_message = "状态已更新".to_string();
                     return;
@@ -1524,7 +1559,10 @@ impl DesktopBackend {
         if base_url.is_empty() || self.model_list_loading {
             return;
         }
-        if self.ai_key_input.trim().is_empty() && self.ai_config.api_key_encrypted.is_none() {
+        if !provider_allows_empty_api_key(&self.ai_config)
+            && self.ai_key_input.trim().is_empty()
+            && self.ai_config.api_key_encrypted.is_none()
+        {
             return;
         }
         if self.last_model_fetch_base_url.as_deref() == Some(base_url.as_str()) {
@@ -1633,7 +1671,8 @@ impl DesktopBackend {
         let store = AiStore::new(app_data_dir());
         match store.save_provider_config(&self.ai_config) {
             Ok(()) => {
-                self.ai_configured = self.ai_config.api_key_encrypted.is_some();
+                self.ai_configured = self.ai_config.api_key_encrypted.is_some()
+                    || provider_allows_empty_api_key(&self.ai_config);
                 let model = self.ai_config.model.clone();
                 let _ = self.update_current_ai_state(|ai| {
                     if !ai.busy {
@@ -1687,21 +1726,8 @@ impl DesktopBackend {
     pub fn start_ai_suggestion(&mut self, input: String, terminal_output: String) {
         let store = AiStore::new(app_data_dir());
         let config = self.ai_config.clone();
-        let api_key = match store.decrypt_config_api_key(&config) {
-            Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
-            Ok(_) => {
-                self.ai_configured = false;
-                self.close_popups();
-                self.error_dialog = Some("???? AI ???????????".to_string());
-                self.status_message = "???? AI".to_string();
-                return;
-            }
-            Err(error) => {
-                self.close_popups();
-                self.error_dialog = Some(format!("AI ???????{error}"));
-                self.status_message = "????".to_string();
-                return;
-            }
+        let Some(api_key) = self.resolve_ai_api_key(&store, &config) else {
+            return;
         };
 
         let request = input.clone();
@@ -1784,21 +1810,8 @@ impl DesktopBackend {
         }
         let store = AiStore::new(app_data_dir());
         let config = self.ai_config.clone();
-        let api_key = match store.decrypt_config_api_key(&config) {
-            Ok(Some(api_key)) if !api_key.trim().is_empty() => api_key,
-            Ok(_) => {
-                self.ai_configured = false;
-                self.close_popups();
-                self.error_dialog = Some("???? AI ?????????".to_string());
-                self.status_message = "???? AI".to_string();
-                return;
-            }
-            Err(error) => {
-                self.close_popups();
-                self.error_dialog = Some(format!("AI ???????{error}"));
-                self.status_message = "AI ??????".to_string();
-                return;
-            }
+        let Some(api_key) = self.resolve_ai_api_key(&store, &config) else {
+            return;
         };
 
         let (tx, rx) = mpsc::channel();

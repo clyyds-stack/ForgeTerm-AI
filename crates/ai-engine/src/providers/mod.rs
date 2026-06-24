@@ -39,7 +39,7 @@ pub fn create_provider(
     config: &ProviderConfig,
     api_key: String,
 ) -> AiEngineResult<Box<dyn AiProvider>> {
-    if api_key.trim().is_empty() {
+    if api_key.trim().is_empty() && config.provider_type != "custom" {
         return Err(AiEngineError::ApiKeyMissing);
     }
 
@@ -54,5 +54,38 @@ pub fn create_provider(
         other => Err(AiEngineError::Config(format!(
             "Unknown provider type: {other}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider_config(provider_type: &str) -> ProviderConfig {
+        ProviderConfig {
+            provider_type: provider_type.to_string(),
+            base_url: "http://localhost:11434/v1".to_string(),
+            api_key_encrypted: None,
+            model: "model".to_string(),
+            fast_model: "model".to_string(),
+            timeout_seconds: 30,
+            max_retries: 2,
+        }
+    }
+
+    #[test]
+    fn custom_provider_allows_empty_api_key() {
+        let provider = create_provider(&provider_config("custom"), String::new());
+
+        assert!(provider.is_ok());
+    }
+
+    #[test]
+    fn openai_compatible_provider_requires_api_key() {
+        match create_provider(&provider_config("openai-compatible"), String::new()) {
+            Err(AiEngineError::ApiKeyMissing) => {}
+            Err(error) => panic!("unexpected error: {error}"),
+            Ok(_) => panic!("empty API key should be rejected"),
+        }
     }
 }
