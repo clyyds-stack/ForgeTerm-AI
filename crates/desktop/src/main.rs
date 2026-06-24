@@ -1161,10 +1161,10 @@ impl App {
         let anchor = self
             .ai_explanation_anchor
             .unwrap_or_else(|| egui::pos2(bounds.min.x + 24.0, bounds.min.y + 42.0));
-        let width = 360.0_f32.min((bounds.width() - margin * 2.0).max(190.0));
-        let max_height = (bounds.height() * 0.75).clamp(76.0, 300.0);
+        let width = 280.0_f32.min((bounds.width() - margin * 2.0).max(160.0));
+        let max_height = (bounds.height() * 0.55).clamp(54.0, 210.0);
         let height = if loading {
-            36.0_f32
+            30.0_f32
         } else {
             ai_explanation_tip_height(result.as_deref().unwrap_or_default(), width)
         }
@@ -1184,16 +1184,10 @@ impl App {
         ui.allocate_rect(rect, Sense::hover());
         ui.painter()
             .rect_filled(rect, 4.0, Color32::from_rgb(15, 20, 28));
-        ui.painter().rect_stroke(
-            rect,
-            4.0,
-            Stroke::new(1.0, Color32::from_rgb(42, 51, 66)),
-            egui::StrokeKind::Inside,
-        );
 
         let close_rect = Rect::from_min_size(
-            egui::pos2(rect.max.x - 24.0, rect.min.y + 5.0),
-            Vec2::new(18.0, 18.0),
+            egui::pos2(rect.max.x - 22.0, rect.min.y + 4.0),
+            Vec2::new(16.0, 16.0),
         );
         let close_response = ui.allocate_rect(close_rect, Sense::click());
         let close_color = if close_response.hovered() {
@@ -1205,7 +1199,7 @@ impl App {
             close_rect.center(),
             Align2::CENTER_CENTER,
             "x",
-            FontId::new(12.0, FontFamily::Proportional),
+            FontId::new(11.0, FontFamily::Proportional),
             close_color,
         );
         if close_response.clicked() {
@@ -1216,22 +1210,22 @@ impl App {
 
         if loading {
             ctx.request_repaint_after(std::time::Duration::from_millis(120));
-            let center = egui::pos2(rect.min.x + 18.0, rect.center().y);
+            let center = egui::pos2(rect.min.x + 15.0, rect.center().y);
             let t = ctx.input(|input| input.time) as f32;
             for index in 0..8 {
                 let angle = t * 5.2 + index as f32 * std::f32::consts::TAU / 8.0;
                 let alpha = 0.25 + index as f32 * 0.08;
                 ui.painter().circle_filled(
-                    center + Vec2::angled(angle) * 7.0,
-                    1.5,
+                    center + Vec2::angled(angle) * 5.5,
+                    1.25,
                     TokyoNight::BLUE.gamma_multiply(alpha.min(1.0)),
                 );
             }
             ui.painter().text(
-                egui::pos2(rect.min.x + 36.0, rect.center().y),
+                egui::pos2(rect.min.x + 30.0, rect.center().y),
                 Align2::LEFT_CENTER,
                 "AI 正在解释",
-                FontId::new(12.0, FontFamily::Proportional),
+                FontId::new(11.0, FontFamily::Proportional),
                 TokyoNight::FG,
             );
             return;
@@ -1239,25 +1233,25 @@ impl App {
 
         let text = result.unwrap_or_default();
         let content_rect = Rect::from_min_max(
-            egui::pos2(rect.min.x + 10.0, rect.min.y + 8.0),
-            egui::pos2(rect.max.x - 30.0, rect.max.y - 8.0),
+            egui::pos2(rect.min.x + 8.0, rect.min.y + 6.0),
+            egui::pos2(rect.max.x - 26.0, rect.max.y - 6.0),
         );
         ui.allocate_new_ui(UiBuilder::new().max_rect(content_rect), |ui| {
             ui.set_width(content_rect.width().max(1.0));
             ui.set_clip_rect(content_rect);
             ui.label(
                 RichText::new("AI 解释")
-                    .size(11.0)
+                    .size(10.0)
                     .color(TokyoNight::COMMENT),
             );
-            ui.add_space(3.0);
+            ui.add_space(2.0);
             ScrollArea::vertical()
                 .id_salt("ai_explanation_tip_scroll")
-                .max_height((content_rect.height() - 18.0).max(20.0))
+                .max_height((content_rect.height() - 15.0).max(18.0))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_width(content_rect.width().max(1.0));
-                    ui.label(RichText::new(text).size(12.0).color(TokyoNight::FG));
+                    ui.label(RichText::new(text).size(11.0).color(TokyoNight::FG));
                 });
         });
     }
@@ -3534,16 +3528,15 @@ fn terminal_context_menu(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     Frame::NONE
         .fill(Color32::from_rgb(17, 22, 30))
         .corner_radius(3.0)
-        .inner_margin(Margin::symmetric(2, 2))
+        .inner_margin(Margin::symmetric(1, 1))
         .show(ui, |ui| {
-            ui.set_min_width(76.0);
+            ui.set_width(88.0);
             add_contents(ui);
         });
 }
 
 fn ai_explain_context_menu_row(ui: &mut Ui) -> egui::Response {
-    let width = ui.available_width().max(72.0);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(86.0, 22.0), Sense::click());
     let fill = if response.hovered() {
         Color32::from_rgb(24, 30, 40)
     } else {
@@ -3596,14 +3589,14 @@ fn compact_inline_text(text: &str, max_chars: usize) -> String {
 }
 
 fn ai_explanation_tip_height(text: &str, width: f32) -> f32 {
-    let content_width = (width - 44.0).max(120.0);
-    let chars_per_line = (content_width / 7.0).floor().max(18.0) as usize;
+    let content_width = (width - 36.0).max(110.0);
+    let chars_per_line = (content_width / 6.6).floor().max(18.0) as usize;
     let visual_lines: usize = text
         .lines()
         .map(|line| line.chars().count().max(1).div_ceil(chars_per_line))
         .sum::<usize>()
         .max(1);
-    (38.0 + visual_lines as f32 * 18.0).clamp(62.0, 300.0)
+    (28.0 + visual_lines as f32 * 16.0).clamp(44.0, 210.0)
 }
 
 fn strip_risk_prefix(text: &str) -> String {
