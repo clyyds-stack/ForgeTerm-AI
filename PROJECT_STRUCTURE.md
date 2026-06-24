@@ -1,15 +1,11 @@
 # Project Structure
 
-This repository now keeps the runnable application under `app/`.
+This repository is the Rust workspace root for the native AI operations assistant.
 
 ## Root
 
 - `.git/` - Git metadata.
 - `.scratch/` - ignored scratch space for local experiments.
-- `app/` - the Rust desktop application workspace.
-
-## app/
-
 - `Cargo.toml` - Rust workspace definition. Current members are `crates/desktop` and `crates/ai-engine`.
 - `Cargo.lock` - locked Rust dependency graph.
 - `package.json` - convenience npm scripts that call Cargo.
@@ -21,13 +17,14 @@ This repository now keeps the runnable application under `app/`.
 - `target/` - ignored Rust build output. Safe to delete; Cargo recreates it.
 - `node_modules/` - ignored npm dependencies. Safe to delete; reinstall if needed.
 - `dist/` - ignored build/package output. Safe to delete.
+- `app/` - ignored legacy generated-output shell from the old nested layout. Safe to delete.
 
-## app/crates/
+## crates/
 
 - `ai-engine/` - AI configuration, provider abstraction, prompt construction, model catalog, response parsing, and encrypted settings storage.
 - `desktop/` - native egui desktop app, SSH/SFTP operations, terminal UI, tunnels, workspace state, and remote file manager.
 
-## app/crates/ai-engine/src/
+## crates/ai-engine/src/
 
 - `config.rs` - custom OpenAI-compatible provider configuration.
 - `engine.rs` - AI request orchestration and response parsing.
@@ -40,7 +37,7 @@ This repository now keeps the runnable application under `app/`.
 - `safety.rs` - command safety classification helpers.
 - `store.rs` - persisted AI settings and secret protection.
 
-## app/crates/desktop/src/
+## crates/desktop/src/
 
 - `main.rs` - egui application shell and UI composition.
 - `backend.rs` - application coordinator: selected server, dialogs, AI actions, terminal/tunnel orchestration, and public UI-facing methods.

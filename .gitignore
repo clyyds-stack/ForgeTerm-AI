@@ -1,1 +1,14 @@
 .scratch/
+
+node_modules/
+dist/
+target/
+app/
+
+.env
+.env.*
+!.env.example
+
+*.log
+*.tmp
+*.bak
