@@ -2072,11 +2072,6 @@ impl App {
                     );
                     ui.add_space(8.0);
                     ui.label(RichText::new(status).size(11.0).color(TokyoNight::COMMENT));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if window_button(ui, "x", "关闭").clicked() {
-                            self.backend.close_file_editor();
-                        }
-                    });
                 });
                 soft_separator(ui);
                 ui.add_space(6.0);
