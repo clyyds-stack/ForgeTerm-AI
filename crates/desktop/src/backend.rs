@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 pub use crate::file_manager::{FileEditorState, FileManagerState, TransferProgressState};
 use crate::remote_files::RemoteFileEntry;
 use crate::remote_status::{self, ServerMetrics};
-use crate::tunnel::{self, TunnelEvent, TunnelHandle, TunnelRequest};
+use crate::tunnel::{self, TunnelEvent, TunnelRequest};
 use crate::workspace::{FileWorkspace, ServerAiState, ServerWorkspace};
 
 struct DeferredConnectionRefresh {
@@ -65,6 +65,7 @@ impl Default for ServerDraft {
     }
 }
 
+#[derive(Clone)]
 pub struct TunnelDraft {
     pub local_port: String,
     pub remote_host: String,
@@ -385,8 +386,6 @@ pub struct DesktopBackend {
     pub editing_server: Option<usize>,
     pub server_draft: ServerDraft,
     pub show_tunnel_dialog: bool,
-    pub tunnel_draft: TunnelDraft,
-    pub tunnel_active: bool,
     pub show_ai_settings: bool,
     pub ai_config: ProviderConfig,
     pub ai_key_input: String,
@@ -408,7 +407,6 @@ pub struct DesktopBackend {
     last_model_fetch_base_url: Option<String>,
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
     deferred_connection_refreshes: Vec<DeferredConnectionRefresh>,
-    tunnel_handle: Option<TunnelHandle>,
 }
 
 #[derive(Clone)]
@@ -452,8 +450,6 @@ impl DesktopBackend {
             editing_server: None,
             server_draft: ServerDraft::default(),
             show_tunnel_dialog: false,
-            tunnel_draft: TunnelDraft::default(),
-            tunnel_active: false,
             show_ai_settings: false,
             ai_config,
             ai_key_input: String::new(),
@@ -475,7 +471,6 @@ impl DesktopBackend {
             last_model_fetch_base_url: None,
             status_rx: None,
             deferred_connection_refreshes: Vec::new(),
-            tunnel_handle: None,
         }
     }
 
@@ -531,6 +526,21 @@ impl DesktopBackend {
     pub fn current_workspace_mut(&mut self) -> Option<&mut ServerWorkspace> {
         let index = self.selected_server?;
         self.workspaces.get_mut(index)
+    }
+
+    pub fn current_tunnel_draft(&self) -> Option<&TunnelDraft> {
+        self.current_workspace()
+            .map(|workspace| &workspace.tunnel.draft)
+    }
+
+    pub fn current_tunnel_draft_mut(&mut self) -> Option<&mut TunnelDraft> {
+        self.current_workspace_mut()
+            .map(|workspace| &mut workspace.tunnel.draft)
+    }
+
+    pub fn current_tunnel_active(&self) -> bool {
+        self.current_workspace()
+            .is_some_and(|workspace| workspace.tunnel.active)
     }
 
     pub fn current_files(&self) -> Option<&FileWorkspace> {
@@ -936,7 +946,6 @@ impl DesktopBackend {
         }
 
         if was_selected {
-            self.stop_tunnel();
             self.clear_file_manager();
             self.show_server_form = false;
         }
@@ -1025,8 +1034,9 @@ impl DesktopBackend {
     }
     pub fn open_tunnel_dialog(&mut self) {
         self.close_popups();
-        if let Some(server) = self.current_server() {
-            self.tunnel_draft.remote_host = server.host;
+        let server_host = self.current_server().map(|server| server.host);
+        if let (Some(host), Some(draft)) = (server_host, self.current_tunnel_draft_mut()) {
+            draft.remote_host = host;
         }
         self.show_tunnel_dialog = true;
     }
@@ -1251,27 +1261,35 @@ impl DesktopBackend {
 
     pub fn start_tunnel(&mut self) {
         let Some(server_index) = self.selected_server else {
-            self.status_message = "请先选择服务器".to_string();
+            self.status_message = "请选择服务器".to_string();
             return;
         };
         let Some(server) = self.servers.get(server_index).cloned() else {
-            self.status_message = "请先选择服务器".to_string();
+            self.status_message = "请选择服务器".to_string();
+            return;
+        };
+        let Some(draft) = self
+            .workspaces
+            .get(server_index)
+            .map(|workspace| workspace.tunnel.draft.clone())
+        else {
+            self.status_message = "请选择服务器".to_string();
             return;
         };
 
-        let local_port = match self.tunnel_draft.local_port.trim().parse::<u16>() {
+        let local_port = match draft.local_port.trim().parse::<u16>() {
             Ok(port) if port > 0 => port,
             _ => {
                 self.status_message = "本地端口无效".to_string();
                 return;
             }
         };
-        let remote_host = self.tunnel_draft.remote_host.trim().to_string();
+        let remote_host = draft.remote_host.trim().to_string();
         if remote_host.is_empty() {
             self.status_message = "远程主机不能为空".to_string();
             return;
         }
-        let remote_port = match self.tunnel_draft.remote_port.trim().parse::<u16>() {
+        let remote_port = match draft.remote_port.trim().parse::<u16>() {
             Ok(port) if port > 0 => port,
             _ => {
                 self.status_message = "远程端口无效".to_string();
@@ -1279,7 +1297,7 @@ impl DesktopBackend {
             }
         };
 
-        self.stop_tunnel();
+        self.stop_tunnel_for_server(server_index);
         let request = TunnelRequest {
             server,
             local_port,
@@ -1288,14 +1306,18 @@ impl DesktopBackend {
         };
         match tunnel::start_local_forward(request) {
             Ok(handle) => {
-                self.tunnel_handle = Some(handle);
-                self.tunnel_active = true;
+                if let Some(workspace) = self.workspaces.get_mut(server_index) {
+                    workspace.tunnel.handle = Some(handle);
+                    workspace.tunnel.active = true;
+                }
                 self.status_message =
                     format!("隧道已启动：127.0.0.1:{local_port} -> {remote_host}:{remote_port}");
             }
             Err(error) => {
-                self.tunnel_handle = None;
-                self.tunnel_active = false;
+                if let Some(workspace) = self.workspaces.get_mut(server_index) {
+                    workspace.tunnel.handle = None;
+                    workspace.tunnel.active = false;
+                }
                 self.status_message = format!("隧道启动失败：{error}");
             }
         }
@@ -1329,33 +1351,56 @@ impl DesktopBackend {
     }
 
     pub fn stop_tunnel(&mut self) {
-        self.tunnel_handle = None;
-        self.tunnel_active = false;
+        let Some(server_index) = self.selected_server else {
+            return;
+        };
+        self.stop_tunnel_for_server(server_index);
         self.status_message = "隧道已停止".to_string();
     }
 
+    fn stop_tunnel_for_server(&mut self, server_index: usize) {
+        if let Some(workspace) = self.workspaces.get_mut(server_index) {
+            workspace.tunnel.handle = None;
+            workspace.tunnel.active = false;
+        }
+    }
+
     pub fn poll_tunnel_events(&mut self) -> bool {
-        let mut event = None;
-        if let Some(handle) = &self.tunnel_handle {
-            match handle.event_rx.try_recv() {
-                Ok(received) => event = Some(received),
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(mpsc::TryRecvError::Disconnected) => event = Some(TunnelEvent::Stopped),
+        let mut received_event = None;
+        for (index, workspace) in self.workspaces.iter().enumerate() {
+            if let Some(handle) = &workspace.tunnel.handle {
+                match handle.event_rx.try_recv() {
+                    Ok(event) => {
+                        received_event = Some((index, event));
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        received_event = Some((index, TunnelEvent::Stopped));
+                        break;
+                    }
+                }
             }
         }
 
-        let Some(event) = event else {
+        let Some((server_index, event)) = received_event else {
             return false;
         };
 
         match event {
             TunnelEvent::Stopped => {
-                self.tunnel_handle = None;
-                self.tunnel_active = false;
-                self.status_message = "隧道已停止".to_string();
+                if let Some(workspace) = self.workspaces.get_mut(server_index) {
+                    workspace.tunnel.handle = None;
+                    workspace.tunnel.active = false;
+                }
+                if self.selected_server == Some(server_index) {
+                    self.status_message = "隧道已停止".to_string();
+                }
             }
             TunnelEvent::ConnectionFailed(error) => {
-                self.status_message = format!("隧道连接失败：{error}");
+                if self.selected_server == Some(server_index) {
+                    self.status_message = format!("隧道连接失败：{error}");
+                }
             }
         }
         true
@@ -2222,11 +2267,48 @@ mod tests {
         }];
         backend.sync_server_state();
         backend.selected_server = Some(0);
-        backend.tunnel_draft.remote_host = "127.0.0.1".to_string();
+        backend.current_tunnel_draft_mut().unwrap().remote_host = "127.0.0.1".to_string();
 
         backend.open_tunnel_dialog();
 
-        assert_eq!(backend.tunnel_draft.remote_host, "10.0.0.8");
+        assert_eq!(
+            backend.current_tunnel_draft().unwrap().remote_host,
+            "10.0.0.8"
+        );
         assert!(backend.show_tunnel_dialog);
+    }
+
+    #[test]
+    fn tunnel_drafts_are_isolated_per_server() {
+        let mut backend = DesktopBackend::new();
+        backend.servers = vec![
+            ServerProfile {
+                name: "a".to_string(),
+                host: "10.0.0.8".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "pw".to_string(),
+            },
+            ServerProfile {
+                name: "b".to_string(),
+                host: "10.0.0.9".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "pw".to_string(),
+            },
+        ];
+        backend.sync_server_state();
+
+        backend.selected_server = Some(0);
+        backend.current_tunnel_draft_mut().unwrap().local_port = "18080".to_string();
+        backend.open_tunnel_dialog();
+        backend.selected_server = Some(1);
+        backend.current_tunnel_draft_mut().unwrap().local_port = "28080".to_string();
+        backend.open_tunnel_dialog();
+
+        assert_eq!(backend.workspaces[0].tunnel.draft.local_port, "18080");
+        assert_eq!(backend.workspaces[0].tunnel.draft.remote_host, "10.0.0.8");
+        assert_eq!(backend.workspaces[1].tunnel.draft.local_port, "28080");
+        assert_eq!(backend.workspaces[1].tunnel.draft.remote_host, "10.0.0.9");
     }
 }

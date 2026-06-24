@@ -7,6 +7,7 @@ use crate::backend::ServerProfile;
 use crate::file_manager::RemoteFileManager;
 use crate::remote_status::ServerMetrics;
 use crate::terminal::widget::TerminalPanel;
+use crate::tunnel::TunnelHandle;
 
 pub struct ServerWorkspace {
     pub server: ServerProfile,
@@ -16,6 +17,7 @@ pub struct ServerWorkspace {
     pub last_metrics_refresh: Option<Instant>,
     pub files: FileWorkspace,
     pub ai: ServerAiState,
+    pub tunnel: ServerTunnelState,
 }
 
 impl ServerWorkspace {
@@ -28,6 +30,7 @@ impl ServerWorkspace {
             last_metrics_refresh: None,
             files: FileWorkspace::default(),
             ai: ServerAiState::default(),
+            tunnel: ServerTunnelState::default(),
         }
     }
 
@@ -82,6 +85,13 @@ impl ServerWorkspace {
             terminal.disconnect_and_clear();
         }
     }
+}
+
+#[derive(Default)]
+pub struct ServerTunnelState {
+    pub draft: crate::backend::TunnelDraft,
+    pub active: bool,
+    pub handle: Option<TunnelHandle>,
 }
 
 #[derive(Default)]

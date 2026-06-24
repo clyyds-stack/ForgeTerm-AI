@@ -649,12 +649,13 @@ impl App {
                 .strong(),
         );
         ui.add_space(4.0);
-        let tunnel_state = if self.backend.tunnel_active {
+        let tunnel_active = self.backend.current_tunnel_active();
+        let tunnel_state = if tunnel_active {
             "已启用"
         } else {
             "未启用"
         };
-        let tunnel = sidebar_action_row(ui, "隧道", tunnel_state, self.backend.tunnel_active);
+        let tunnel = sidebar_action_row(ui, "隧道", tunnel_state, tunnel_active);
         if tunnel.clicked() {
             self.backend.open_tunnel_dialog();
         }
@@ -1988,33 +1989,36 @@ impl App {
                     });
                 });
                 soft_separator(ui);
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        form_label(ui, "本地端口");
-                        dark_text_input(ui, &mut self.backend.tunnel_draft.local_port, 88.0, false);
+                let has_tunnel_draft = self.backend.current_tunnel_draft().is_some();
+                if has_tunnel_draft {
+                    let Some(draft) = self.backend.current_tunnel_draft_mut() else {
+                        return;
+                    };
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            form_label(ui, "本地端口");
+                            dark_text_input(ui, &mut draft.local_port, 88.0, false);
+                        });
+                        ui.vertical(|ui| {
+                            form_label(ui, "远程主机");
+                            dark_text_input(ui, &mut draft.remote_host, 128.0, false);
+                        });
+                        ui.vertical(|ui| {
+                            form_label(ui, "远程端口");
+                            dark_text_input(ui, &mut draft.remote_port, 72.0, false);
+                        });
                     });
-                    ui.vertical(|ui| {
-                        form_label(ui, "远程主机");
-                        dark_text_input(
-                            ui,
-                            &mut self.backend.tunnel_draft.remote_host,
-                            128.0,
-                            false,
-                        );
-                    });
-                    ui.vertical(|ui| {
-                        form_label(ui, "远程端口");
-                        dark_text_input(
-                            ui,
-                            &mut self.backend.tunnel_draft.remote_port,
-                            72.0,
-                            false,
-                        );
-                    });
-                });
+                } else {
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("请先选择服务器")
+                            .size(12.0)
+                            .color(TokyoNight::COMMENT),
+                    );
+                }
                 ui.add_space(12.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if self.backend.tunnel_active {
+                    if self.backend.current_tunnel_active() {
                         if primary_button(ui, "停止").clicked() {
                             self.backend.stop_tunnel();
                         }
