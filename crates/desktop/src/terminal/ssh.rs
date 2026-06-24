@@ -3,12 +3,13 @@ use russh::keys::ssh_key;
 use russh::{ChannelMsg, Disconnect};
 use std::sync::{mpsc, Arc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub enum SshEvent {
     Output(String),
     Disconnected(String),
     Connected,
+    Status(String),
 }
 
 pub enum SshInput {
@@ -114,6 +115,8 @@ async fn run_russh_session(
         keepalive_max: 3,
         ..Default::default()
     };
+    let started_at = Instant::now();
+    let _ = event_tx.send(SshEvent::Status("SSH 正在建立连接".to_string()));
     let mut session = client::connect(
         Arc::new(config),
         (params.host.as_str(), params.port),
@@ -121,6 +124,11 @@ async fn run_russh_session(
     )
     .await
     .map_err(|error| format!("SSH connect failed: {error}"))?;
+    let connected_at = Instant::now();
+    let _ = event_tx.send(SshEvent::Status(format!(
+        "SSH 已连接，正在认证（{:.1}s）",
+        connected_at.duration_since(started_at).as_secs_f32()
+    )));
 
     let auth = session
         .authenticate_password(params.username, params.password)
@@ -129,6 +137,11 @@ async fn run_russh_session(
     if !auth.success() {
         return Err("SSH authentication failed: invalid username or password".to_string());
     }
+    let authenticated_at = Instant::now();
+    let _ = event_tx.send(SshEvent::Status(format!(
+        "SSH 已认证，正在打开终端（{:.1}s）",
+        authenticated_at.duration_since(started_at).as_secs_f32()
+    )));
 
     let mut channel = session
         .channel_open_session()
@@ -151,6 +164,11 @@ async fn run_russh_session(
         .await
         .map_err(|error| format!("Shell start failed: {error}"))?;
 
+    let shell_at = Instant::now();
+    let _ = event_tx.send(SshEvent::Status(format!(
+        "SSH Shell 已启动（{:.1}s）",
+        shell_at.duration_since(started_at).as_secs_f32()
+    )));
     let _ = event_tx.send(SshEvent::Connected);
 
     loop {

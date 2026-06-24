@@ -80,6 +80,10 @@ impl TerminalPanel {
                         self.status = msg.clone();
                         ctx.request_repaint();
                     }
+                    SshEvent::Status(message) => {
+                        self.status = message;
+                        ctx.request_repaint();
+                    }
                     SshEvent::Connected => {
                         self.connected = true;
                         connected_now = true;
