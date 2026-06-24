@@ -402,12 +402,14 @@ impl RemoteFileManager {
                 poll.status_message = Some("目录已刷新".to_string());
             }
             Ok(Err(error)) => {
+                self.reset_sftp_worker();
                 self.state.loading = false;
                 self.pending_list = None;
                 poll.status_message = Some(format!("操作失败：{error}"));
             }
             Err(mpsc::TryRecvError::Empty) => {}
             Err(mpsc::TryRecvError::Disconnected) => {
+                self.reset_sftp_worker();
                 self.state.loading = false;
                 self.pending_list = None;
                 poll.status_message = Some("目录刷新失败".to_string());
@@ -425,9 +427,7 @@ impl RemoteFileManager {
             .send(SftpWorkerRequest::List { path, reply: tx })
             .is_err()
         {
-            if let Some(worker) = self.sftp_worker.take() {
-                let _ = worker.send(SftpWorkerRequest::Shutdown);
-            }
+            self.reset_sftp_worker();
             self.state.loading = false;
             self.pending_list = None;
             return Err("文件管理器连接已断开".to_string());
@@ -442,6 +442,12 @@ impl RemoteFileManager {
         let worker = remote_files::start_worker(server);
         self.sftp_worker = Some(worker.clone());
         worker
+    }
+
+    fn reset_sftp_worker(&mut self) {
+        if let Some(worker) = self.sftp_worker.take() {
+            let _ = worker.send(SftpWorkerRequest::Shutdown);
+        }
     }
 
     fn apply_listing(&mut self, listing: RemoteDirectoryListing) {

@@ -103,29 +103,24 @@ pub fn start_worker(server: ServerProfile) -> SftpWorkerTx {
                 }
             };
             runtime.block_on(async move {
-                let mut connection = match connect_sftp(&server).await {
-                    Ok(connection) => Some(connection),
-                    Err(error) => {
-                        while let Ok(request) = rx.recv() {
-                            match request {
-                                SftpWorkerRequest::List { reply, .. } => {
-                                    let _ = reply.send(Err(error.clone()));
-                                }
-                                SftpWorkerRequest::Shutdown => break,
-                            }
-                        }
-                        return;
-                    }
-                };
+                let mut connection = None;
                 while let Ok(request) = rx.recv() {
                     match request {
                         SftpWorkerRequest::List { path, reply } => {
-                            let result = match connection.as_ref() {
-                                Some(connection) => {
-                                    list_directory_with_sftp(&connection.sftp, path).await
-                                }
-                                None => Err("SFTP connection is closed".to_string()),
+                            if connection.is_none() {
+                                connection = connect_sftp(&server).await.ok();
+                            }
+                            let result = if let Some(active_connection) = connection.as_ref() {
+                                list_directory_with_sftp(&active_connection.sftp, path.clone())
+                                    .await
+                            } else {
+                                Err("SFTP connection failed".to_string())
                             };
+                            if result.is_err() {
+                                if let Some(active_connection) = connection.take() {
+                                    active_connection.close().await;
+                                }
+                            }
                             let _ = reply.send(result);
                         }
                         SftpWorkerRequest::Shutdown => break,

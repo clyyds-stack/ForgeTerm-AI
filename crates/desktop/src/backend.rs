@@ -778,7 +778,7 @@ impl DesktopBackend {
                 && !self.deferred_connection_refreshes[index].files_started
             {
                 self.deferred_connection_refreshes[index].files_started = true;
-                self.refresh_files("/");
+                self.refresh_server_files(server_index, "/");
                 changed = true;
             }
             if self.deferred_connection_refreshes[index].metrics_started
@@ -1644,6 +1644,31 @@ impl DesktopBackend {
         }
     }
 
+    fn refresh_server_files(&mut self, server_index: usize, path: impl Into<String>) {
+        let Some(server) = self.servers.get(server_index).cloned() else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        let Some(files) = self
+            .workspaces
+            .get_mut(server_index)
+            .map(|workspace| &mut workspace.files)
+        else {
+            self.status_message = "请选择有效服务器".to_string();
+            return;
+        };
+        match files.manager.refresh(server, path.into()) {
+            Ok(message) if self.selected_server == Some(server_index) => {
+                self.status_message = message;
+            }
+            Ok(_) => {}
+            Err(error) if self.selected_server == Some(server_index) => {
+                self.status_message = format!("SFTP 刷新失败：{error}");
+            }
+            Err(_) => {}
+        }
+    }
+
     pub fn refresh_server_metrics(&mut self, index: usize) {
         self.start_server_metrics_refresh(index, true);
     }
@@ -2150,6 +2175,39 @@ mod tests {
 
         assert_eq!(backend.deferred_connection_refreshes.len(), 1);
         assert_eq!(backend.deferred_connection_refreshes[0].server_index, 0);
+    }
+
+    #[test]
+    fn deferred_file_refresh_targets_connected_server_not_current_selection() {
+        let mut backend = DesktopBackend::new();
+        backend.servers = vec![
+            ServerProfile {
+                name: "connected".to_string(),
+                host: "127.0.0.1".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "pw".to_string(),
+            },
+            ServerProfile {
+                name: "selected".to_string(),
+                host: "127.0.0.2".to_string(),
+                port: 22,
+                username: "root".to_string(),
+                password: "pw".to_string(),
+            },
+        ];
+        backend.sync_server_state();
+        backend.selected_server = Some(1);
+        backend.schedule_connection_refresh(0);
+        for refresh in &mut backend.deferred_connection_refreshes {
+            refresh.metrics_started = true;
+            refresh.files_at = Instant::now() - Duration::from_secs(1);
+        }
+
+        backend.poll_deferred_connection_refreshes();
+
+        assert!(backend.workspaces[0].files.manager.state().loading);
+        assert!(!backend.workspaces[1].files.manager.state().loading);
     }
 
     #[test]
