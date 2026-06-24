@@ -72,6 +72,19 @@ impl FileTableColumns {
     }
 }
 
+#[derive(Clone)]
+struct FileContextMenuState {
+    pos: Pos2,
+    entry: remote_files::RemoteFileEntry,
+}
+
+#[derive(Clone)]
+struct TerminalContextMenuState {
+    pos: Pos2,
+    selected_text: Option<String>,
+    explanation_anchor: Option<Pos2>,
+}
+
 pub struct TokyoNight;
 
 impl TokyoNight {
@@ -126,6 +139,8 @@ pub struct App {
     ai_explanation_dismissed: bool,
     file_panel_height: f32,
     file_table_columns: FileTableColumns,
+    terminal_context_menu: Option<TerminalContextMenuState>,
+    file_context_menu: Option<FileContextMenuState>,
 }
 
 impl App {
@@ -144,6 +159,8 @@ impl App {
             ai_explanation_dismissed: false,
             file_panel_height: DEFAULT_FILE_PANEL_HEIGHT,
             file_table_columns: FileTableColumns::default(),
+            terminal_context_menu: None,
+            file_context_menu: None,
         };
         app.sync_workspaces();
         app
@@ -819,25 +836,15 @@ impl App {
                                 submitted = result.submitted_line;
                                 let explain_text = result.selected_text.clone();
                                 let explain_pos = result.selection_tip_pos;
-                                result.response.context_menu(|ui| {
-                                    apply_compact_context_menu_style(ui);
-                                    terminal_context_menu(ui, |ui| {
-                                        if ai_explain_context_menu_row(ui).clicked() {
-                                            if let Some(text) = explain_text.clone() {
-                                                self.ai_explanation_anchor = explain_pos;
-                                                self.ai_explanation_dismissed = false;
-                                                self.backend
-                                                    .clear_ai_explanation_for_current_server();
-                                                self.backend.start_ai_explanation(text);
-                                                ctx.request_repaint();
-                                            } else {
-                                                self.backend.status_message =
-                                                    "请先选择要解释的终端文本".to_string();
-                                            }
-                                            ui.close_menu();
-                                        }
+                                if result.response.secondary_clicked() {
+                                    self.terminal_context_menu = Some(TerminalContextMenuState {
+                                        pos: ctx
+                                            .pointer_latest_pos()
+                                            .unwrap_or(result.response.rect.left_top()),
+                                        selected_text: explain_text,
+                                        explanation_anchor: explain_pos,
                                     });
-                                });
+                                }
                             }
                         }
                         if let Some(input) = submitted {
@@ -1590,22 +1597,15 @@ impl App {
                                     } else if response.clicked() {
                                         self.backend.select_remote_entry(entry.clone());
                                     }
-                                    response.context_menu(|ui| {
-                                        apply_compact_context_menu_style(ui);
-                                        file_context_menu(ui, |ui| {
-                                            if file_context_menu_row(ui, "重命名").clicked() {
-                                                self.backend
-                                                    .begin_rename_remote_entry(menu_entry.clone());
-                                                ui.close_menu();
-                                            }
-                                            if file_context_menu_row(ui, "删除").clicked() {
-                                                self.backend.request_delete_remote_entry(
-                                                    menu_entry.clone(),
-                                                );
-                                                ui.close_menu();
-                                            }
+                                    if response.secondary_clicked() {
+                                        self.file_context_menu = Some(FileContextMenuState {
+                                            pos: ui
+                                                .ctx()
+                                                .pointer_latest_pos()
+                                                .unwrap_or(response.rect.left_top()),
+                                            entry: menu_entry.clone(),
                                         });
-                                    });
+                                    }
                                 }
                                 let mut create_dir_requested = false;
                                 let mut cancel_dir_requested = false;
@@ -2261,6 +2261,75 @@ impl App {
                 });
             });
     }
+
+    fn render_custom_context_menus(&mut self, ctx: &Context) {
+        self.render_terminal_context_menu(ctx);
+        self.render_file_context_menu(ctx);
+    }
+
+    fn render_terminal_context_menu(&mut self, ctx: &Context) {
+        let Some(menu) = self.terminal_context_menu.clone() else {
+            return;
+        };
+        let mut keep_open = true;
+        let pos = clamp_menu_pos(ctx, menu.pos, Vec2::new(88.0, 24.0));
+        let response = Area::new(egui::Id::new("terminal_context_menu"))
+            .order(Order::Foreground)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                ui.set_clip_rect(ctx.screen_rect());
+                terminal_context_menu(ui, |ui| {
+                    if ai_explain_context_menu_row(ui).clicked() {
+                        if let Some(text) = menu.selected_text.clone() {
+                            self.ai_explanation_anchor = menu.explanation_anchor;
+                            self.ai_explanation_dismissed = false;
+                            self.backend.clear_ai_explanation_for_current_server();
+                            self.backend.start_ai_explanation(text);
+                            ctx.request_repaint();
+                        } else {
+                            self.backend.status_message = "请先选择要解释的终端文本".to_string();
+                        }
+                        keep_open = false;
+                    }
+                });
+            });
+        if clicked_outside_area(ctx, response.response.rect) {
+            keep_open = false;
+        }
+        if !keep_open {
+            self.terminal_context_menu = None;
+        }
+    }
+
+    fn render_file_context_menu(&mut self, ctx: &Context) {
+        let Some(menu) = self.file_context_menu.clone() else {
+            return;
+        };
+        let mut keep_open = true;
+        let pos = clamp_menu_pos(ctx, menu.pos, Vec2::new(72.0, 48.0));
+        let response = Area::new(egui::Id::new("file_context_menu"))
+            .order(Order::Foreground)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                ui.set_clip_rect(ctx.screen_rect());
+                file_context_menu(ui, |ui| {
+                    if file_context_menu_row(ui, "重命名").clicked() {
+                        self.backend.begin_rename_remote_entry(menu.entry.clone());
+                        keep_open = false;
+                    }
+                    if file_context_menu_row(ui, "删除").clicked() {
+                        self.backend.request_delete_remote_entry(menu.entry.clone());
+                        keep_open = false;
+                    }
+                });
+            });
+        if clicked_outside_area(ctx, response.response.rect) {
+            keep_open = false;
+        }
+        if !keep_open {
+            self.file_context_menu = None;
+        }
+    }
 }
 
 impl eframe::App for App {
@@ -2304,6 +2373,7 @@ impl eframe::App for App {
         self.render_tunnel_dialog(ctx);
         self.render_ai_settings_window(ctx);
         self.render_file_editor(ctx);
+        self.render_custom_context_menus(ctx);
         self.render_confirm_dialog(ctx);
         self.render_error_dialog(ctx);
     }
@@ -3057,6 +3127,23 @@ fn clamp_popup_pos(ctx: &Context, pos: Pos2, size: Vec2) -> Pos2 {
     )
 }
 
+fn clamp_menu_pos(ctx: &Context, pos: Pos2, size: Vec2) -> Pos2 {
+    let rect = ctx.screen_rect().shrink(2.0);
+    let max_x = (rect.right() - size.x).max(rect.left());
+    let max_y = (rect.bottom() - size.y).max(rect.top());
+    Pos2::new(
+        pos.x.clamp(rect.left(), max_x),
+        pos.y.clamp(rect.top(), max_y),
+    )
+}
+
+fn clicked_outside_area(ctx: &Context, rect: Rect) -> bool {
+    ctx.input(|input| input.pointer.any_pressed())
+        && ctx
+            .pointer_latest_pos()
+            .is_some_and(|pointer| !rect.expand(1.0).contains(pointer))
+}
+
 fn drag_popup_title_bar(ui: &mut Ui, stored: &mut Option<Pos2>, width: f32) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::drag());
     if response.dragged() {
@@ -3504,16 +3591,6 @@ fn file_context_menu(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
             ui.set_min_width(68.0);
             add_contents(ui);
         });
-}
-
-fn apply_compact_context_menu_style(ui: &mut Ui) {
-    let mut style = (*ui.ctx().style()).clone();
-    style.visuals.window_fill = Color32::from_rgb(17, 22, 30);
-    style.visuals.window_stroke = Stroke::NONE;
-    style.visuals.popup_shadow = eframe::epaint::Shadow::NONE;
-    style.spacing.window_margin = Margin::same(0);
-    style.spacing.menu_margin = Margin::same(0);
-    ui.set_style(style);
 }
 
 fn file_context_menu_row(ui: &mut Ui, text: &str) -> egui::Response {
