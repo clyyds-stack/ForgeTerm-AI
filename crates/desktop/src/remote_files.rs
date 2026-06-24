@@ -108,7 +108,13 @@ pub fn start_worker(server: ServerProfile) -> SftpWorkerTx {
                     match request {
                         SftpWorkerRequest::List { path, reply } => {
                             if connection.is_none() {
-                                connection = connect_sftp(&server).await.ok();
+                                match connect_sftp(&server).await {
+                                    Ok(new_connection) => connection = Some(new_connection),
+                                    Err(error) => {
+                                        let _ = reply.send(Err(error));
+                                        continue;
+                                    }
+                                }
                             }
                             let result = if let Some(active_connection) = connection.as_ref() {
                                 list_directory_with_sftp(&active_connection.sftp, path.clone())

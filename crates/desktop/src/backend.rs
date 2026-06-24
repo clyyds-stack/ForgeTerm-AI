@@ -803,8 +803,8 @@ impl DesktopBackend {
         self.deferred_connection_refreshes
             .push(DeferredConnectionRefresh {
                 server_index,
-                metrics_at: now + Duration::from_millis(250),
-                files_at: now + Duration::from_millis(700),
+                metrics_at: now + Duration::from_secs(2),
+                files_at: now + Duration::from_secs(4),
                 metrics_started: false,
                 files_started: false,
             });
@@ -2208,6 +2208,17 @@ mod tests {
 
         assert!(backend.workspaces[0].files.manager.state().loading);
         assert!(!backend.workspaces[1].files.manager.state().loading);
+    }
+
+    #[test]
+    fn connection_followup_refreshes_wait_for_terminal_to_settle() {
+        let mut backend = DesktopBackend::new();
+
+        backend.schedule_connection_refresh(0);
+
+        let refresh = backend.deferred_connection_refreshes.first().unwrap();
+        assert!(refresh.metrics_at > Instant::now() + Duration::from_millis(1500));
+        assert!(refresh.files_at > Instant::now() + Duration::from_millis(3500));
     }
 
     #[test]
