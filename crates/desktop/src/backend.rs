@@ -91,9 +91,19 @@ fn provider_allows_empty_api_key(config: &ProviderConfig) -> bool {
     config.provider_type == "custom"
 }
 
+fn normalize_provider_config(mut config: ProviderConfig) -> (ProviderConfig, bool) {
+    if matches!(config.provider_type.as_str(), "deepseek") {
+        config.provider_type = "custom".to_string();
+        return (config, true);
+    }
+    (config, false)
+}
+
 fn format_ai_error(error: &str) -> String {
     if error.contains("API key not configured") {
         "AI API Key 未配置，请在 AI 设置中填写，或使用允许空 Key 的自定义服务".to_string()
+    } else if error.contains("Unknown provider type") {
+        format!("AI Provider 配置不支持：{error}")
     } else if error.contains("AI response did not contain JSON") {
         "AI 返回格式不正确，请重试或切换模型".to_string()
     } else {
@@ -427,7 +437,11 @@ impl DesktopBackend {
     pub fn new() -> Self {
         let data_dir = app_data_dir();
         let store = AiStore::new(data_dir.clone());
-        let ai_config = store.load_provider_config().unwrap_or_default();
+        let (ai_config, migrated_ai_config) =
+            normalize_provider_config(store.load_provider_config().unwrap_or_default());
+        if migrated_ai_config {
+            let _ = store.save_provider_config(&ai_config);
+        }
         let ai_configured =
             ai_config.api_key_encrypted.is_some() || provider_allows_empty_api_key(&ai_config);
         let active_ai_model = ai_config.model.clone();
@@ -1669,6 +1683,8 @@ impl DesktopBackend {
 
     fn save_ai_config_without_new_key(&mut self) {
         let store = AiStore::new(app_data_dir());
+        let (config, _) = normalize_provider_config(self.ai_config.clone());
+        self.ai_config = config;
         match store.save_provider_config(&self.ai_config) {
             Ok(()) => {
                 self.ai_configured = self.ai_config.api_key_encrypted.is_some()
@@ -2134,5 +2150,25 @@ mod tests {
 
         assert_eq!(backend.deferred_connection_refreshes.len(), 1);
         assert_eq!(backend.deferred_connection_refreshes[0].server_index, 0);
+    }
+
+    #[test]
+    fn legacy_deepseek_provider_config_migrates_to_custom_provider() {
+        let config = ProviderConfig {
+            provider_type: "deepseek".to_string(),
+            base_url: "https://api.deepseek.com".to_string(),
+            api_key_encrypted: Some("encrypted".to_string()),
+            model: "deepseek-v4-flash".to_string(),
+            fast_model: "deepseek-v4-flash".to_string(),
+            timeout_seconds: 30,
+            max_retries: 2,
+        };
+
+        let (config, migrated) = normalize_provider_config(config);
+
+        assert!(migrated);
+        assert_eq!(config.provider_type, "custom");
+        assert_eq!(config.api_key_encrypted.as_deref(), Some("encrypted"));
+        assert_eq!(config.base_url, "https://api.deepseek.com");
     }
 }

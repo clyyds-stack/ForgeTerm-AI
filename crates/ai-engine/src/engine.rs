@@ -12,8 +12,14 @@ use crate::safety::classify_command_safety;
 
 pub struct AiEngine {
     config: RwLock<AiEngineConfig>,
-    provider: RwLock<Option<Arc<dyn AiProvider>>>,
+    provider: RwLock<AiProviderState>,
     state: Mutex<EngineState>,
+}
+
+enum AiProviderState {
+    Ready(Arc<dyn AiProvider>),
+    MissingApiKey,
+    Invalid(String),
 }
 
 struct EngineState {
@@ -29,9 +35,13 @@ pub enum AiAction {
 
 impl AiEngine {
     pub fn new(config: AiEngineConfig, api_key: Option<String>) -> Self {
-        let provider = provider_api_key(&config.provider, api_key)
-            .and_then(|api_key| create_provider(&config.provider, api_key).ok())
-            .map(Arc::from);
+        let provider = match provider_api_key(&config.provider, api_key) {
+            Some(api_key) => match create_provider(&config.provider, api_key) {
+                Ok(provider) => AiProviderState::Ready(Arc::from(provider)),
+                Err(error) => AiProviderState::Invalid(error.to_string()),
+            },
+            None => AiProviderState::MissingApiKey,
+        };
 
         Self {
             config: RwLock::new(config),
@@ -50,9 +60,12 @@ impl AiEngine {
     ) -> AiEngineResult<()> {
         let mut config = self.config.write().await;
         config.provider = provider_config.clone();
-        let provider = provider_api_key(&provider_config, api_key)
-            .map(|api_key| create_provider(&provider_config, api_key).map(Arc::from))
-            .transpose()?;
+        let provider = match provider_api_key(&provider_config, api_key) {
+            Some(api_key) => {
+                AiProviderState::Ready(Arc::from(create_provider(&provider_config, api_key)?))
+            }
+            None => AiProviderState::MissingApiKey,
+        };
         *self.provider.write().await = provider;
         Ok(())
     }
@@ -62,11 +75,10 @@ impl AiEngine {
     }
 
     pub async fn is_configured(&self) -> bool {
-        self.provider
-            .read()
-            .await
-            .as_ref()
-            .is_some_and(|provider| provider.is_configured())
+        match &*self.provider.read().await {
+            AiProviderState::Ready(provider) => provider.is_configured(),
+            AiProviderState::MissingApiKey | AiProviderState::Invalid(_) => false,
+        }
     }
 
     pub async fn process_input(
@@ -238,12 +250,11 @@ impl AiEngine {
     }
 
     async fn get_provider(&self) -> AiEngineResult<Arc<dyn AiProvider>> {
-        self.provider
-            .read()
-            .await
-            .as_ref()
-            .cloned()
-            .ok_or(AiEngineError::ApiKeyMissing)
+        match &*self.provider.read().await {
+            AiProviderState::Ready(provider) => Ok(provider.clone()),
+            AiProviderState::MissingApiKey => Err(AiEngineError::ApiKeyMissing),
+            AiProviderState::Invalid(error) => Err(AiEngineError::Config(error.clone())),
+        }
     }
 
     fn is_natural_language(input: &str) -> bool {
