@@ -2324,6 +2324,7 @@ fn apply_tokyo_theme(ctx: &Context) {
     style.visuals.hyperlink_color = TokyoNight::CYAN;
     style.spacing.item_spacing = Vec2::new(8.0, 6.0);
     style.spacing.button_padding = Vec2::new(8.0, 4.0);
+    style.spacing.menu_margin = Margin::same(0);
     ctx.set_style(style);
 }
 
@@ -3504,6 +3505,7 @@ fn apply_compact_context_menu_style(ui: &mut Ui) {
     style.visuals.window_stroke = Stroke::NONE;
     style.visuals.popup_shadow = eframe::epaint::Shadow::NONE;
     style.spacing.window_margin = Margin::same(0);
+    style.spacing.menu_margin = Margin::same(0);
     ui.set_style(style);
 }
 
