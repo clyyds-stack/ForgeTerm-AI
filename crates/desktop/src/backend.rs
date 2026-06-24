@@ -735,7 +735,14 @@ impl DesktopBackend {
                 && !self.deferred_connection_refreshes[index].metrics_started
             {
                 self.deferred_connection_refreshes[index].metrics_started = true;
-                self.refresh_server_metrics(server_index);
+                if self
+                    .workspaces
+                    .get(server_index)
+                    .and_then(|workspace| workspace.metrics.as_ref())
+                    .is_none()
+                {
+                    self.refresh_server_metrics(server_index);
+                }
                 changed = true;
             }
             if now >= self.deferred_connection_refreshes[index].files_at
@@ -1995,5 +2002,41 @@ mod tests {
         assert!(context.contains("文件管理当前目录：/var/log"));
         assert!(context.contains("root@server:~# df -h"));
         assert!(!context.contains("secret-password"));
+    }
+
+    #[test]
+    fn connection_refresh_reuses_cached_server_metrics() {
+        let mut backend = DesktopBackend::new();
+        backend.servers = vec![ServerProfile {
+            name: "cached".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: "pw".to_string(),
+        }];
+        backend.sync_server_state();
+        backend.selected_server = Some(0);
+        backend.workspaces[0].metrics = Some(ServerMetrics {
+            cpu_percent: Some(1.0),
+            memory_percent: Some(2.0),
+            disk_percent: Some(3.0),
+            rx_bytes_per_sec: None,
+            tx_bytes_per_sec: None,
+            load_average: None,
+            updated_at_epoch: 1,
+        });
+
+        backend.schedule_connection_refresh(0);
+        for refresh in &mut backend.deferred_connection_refreshes {
+            refresh.metrics_at = Instant::now() - Duration::from_secs(1);
+            refresh.files_at = Instant::now() + Duration::from_secs(60);
+        }
+        backend.poll_deferred_connection_refreshes();
+
+        assert!(backend.status_rx.is_none());
+        assert_eq!(
+            backend.workspaces[0].metrics.as_ref().unwrap().cpu_percent,
+            Some(1.0)
+        );
     }
 }

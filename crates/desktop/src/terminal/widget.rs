@@ -99,6 +99,7 @@ impl TerminalPanel {
 
     pub fn connect(&mut self, host: &str, port: u16, username: &str, password: &str) {
         self.status = "正在连接...".into();
+        self.clear_for_new_connection();
         match SshSession::connect(host, port, username, password, self.cols, self.rows) {
             Ok((session, input_tx)) => {
                 let mut session = session;
@@ -111,6 +112,15 @@ impl TerminalPanel {
             }
             Err(e) => self.status = format!("连接失败: {e}"),
         }
+    }
+
+    fn clear_for_new_connection(&mut self) {
+        self.parser = Parser::new(self.rows, self.cols, 0);
+        self.output_buffer.clear();
+        self.input_buffer.clear();
+        self.selection_anchor = None;
+        self.selection_focus = None;
+        self.screen_initialized = false;
     }
 
     pub fn render_terminal_with_bottom_space(
@@ -800,5 +810,25 @@ mod tests {
         assert!(should_submit_terminal_input(true, true, false, false));
         assert!(!should_submit_terminal_input(false, true, true, true));
         assert!(!should_submit_terminal_input(true, false, false, false));
+    }
+
+    #[test]
+    fn new_connection_clears_previous_terminal_content() {
+        let mut terminal = TerminalPanel {
+            output_buffer: "old output".to_string(),
+            input_buffer: "old input".to_string(),
+            screen_initialized: true,
+            selection_anchor: Some(GridPoint { row: 0, col: 0 }),
+            selection_focus: Some(GridPoint { row: 0, col: 2 }),
+            ..Default::default()
+        };
+
+        terminal.clear_for_new_connection();
+
+        assert!(terminal.output_buffer.is_empty());
+        assert!(terminal.input_buffer.is_empty());
+        assert!(!terminal.screen_initialized);
+        assert!(terminal.selection_anchor.is_none());
+        assert!(terminal.selection_focus.is_none());
     }
 }
