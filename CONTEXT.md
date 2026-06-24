@@ -31,6 +31,7 @@ The project no longer uses the old web frontend path. Do not restore `src/`, `in
 - **AI explanation**: explanation of selected terminal text or recent output.
 - **Custom AI provider**: the user-configured OpenAI-compatible endpoint, model, and API key used by the AI engine.
 - **Server workspace**: one saved server plus its terminal sessions, metrics, and remote file manager state.
+- **Server AI state**: per-server AI request queue, busy flag, pending command suggestion, explanation result, and server-scoped terminal context. It is isolated per server workspace while using the shared custom AI provider.
 - **Remote file manager**: the docked SFTP surface below the terminal.
 - **Local operations memory**: local-only server and AI configuration state; secrets must be protected before persistence.
 
@@ -41,3 +42,4 @@ The project no longer uses the old web frontend path. Do not restore `src/`, `in
 - Keep SSH, SFTP, tunnel, AI provider, and storage behavior in dedicated modules instead of embedding business logic in UI drawing functions.
 - Keep the terminal primary. AI, metrics, file management, and settings should support terminal work without stealing the main workflow.
 - Keep AI provider code provider-neutral. New defaults and labels should say custom AI or OpenAI-compatible, not DeepSeek.
+- Keep AI provider configuration shared, but keep AI runtime state and gathered context isolated by server workspace so one server's AI request cannot block or pollute another server.

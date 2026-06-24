@@ -1,4 +1,7 @@
+use std::sync::mpsc;
 use std::time::Instant;
+
+use ai_engine::models::{CommandSuggestionData, OutputAnalysisData};
 
 use crate::backend::ServerProfile;
 use crate::file_manager::RemoteFileManager;
@@ -12,6 +15,7 @@ pub struct ServerWorkspace {
     pub metrics: Option<ServerMetrics>,
     pub last_metrics_refresh: Option<Instant>,
     pub files: FileWorkspace,
+    pub ai: ServerAiState,
 }
 
 impl ServerWorkspace {
@@ -23,6 +27,7 @@ impl ServerWorkspace {
             metrics: None,
             last_metrics_refresh: None,
             files: FileWorkspace::default(),
+            ai: ServerAiState::default(),
         }
     }
 
@@ -77,6 +82,20 @@ impl ServerWorkspace {
             terminal.disconnect_and_clear();
         }
     }
+}
+
+#[derive(Default)]
+pub struct ServerAiState {
+    pub busy: bool,
+    pub active_model: String,
+    pub pending_request: String,
+    pub pending_suggestion: Option<CommandSuggestionData>,
+    pub editable_command: String,
+    pub show_command_dialog: bool,
+    pub show_explanation_dialog: bool,
+    pub explanation: Option<OutputAnalysisData>,
+    pub suggestion_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
+    pub explanation_rx: Option<mpsc::Receiver<Result<OutputAnalysisData, String>>>,
 }
 
 #[derive(Default)]

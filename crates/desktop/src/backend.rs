@@ -16,7 +16,7 @@ pub use crate::file_manager::{FileEditorState, FileManagerState, TransferProgres
 use crate::remote_files::RemoteFileEntry;
 use crate::remote_status::{self, ServerMetrics};
 use crate::tunnel::{self, TunnelEvent, TunnelHandle, TunnelRequest};
-use crate::workspace::{FileWorkspace, ServerWorkspace};
+use crate::workspace::{FileWorkspace, ServerAiState, ServerWorkspace};
 
 struct DeferredConnectionRefresh {
     server_index: usize,
@@ -388,8 +388,6 @@ pub struct DesktopBackend {
     pub error_dialog: Option<String>,
     pub confirm_dialog: Option<ConfirmDialog>,
     pub status_message: String,
-    ai_rx: Option<mpsc::Receiver<Result<CommandSuggestionData, String>>>,
-    ai_explanation_rx: Option<mpsc::Receiver<Result<OutputAnalysisData, String>>>,
     model_list_rx: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
     last_model_fetch_base_url: Option<String>,
     status_rx: Option<mpsc::Receiver<(usize, Result<ServerMetrics, String>)>>,
@@ -456,8 +454,6 @@ impl DesktopBackend {
             error_dialog: None,
             confirm_dialog: None,
             status_message,
-            ai_rx: None,
-            ai_explanation_rx: None,
             model_list_rx: None,
             last_model_fetch_base_url: None,
             status_rx: None,
@@ -552,6 +548,63 @@ impl DesktopBackend {
             .and_then(|files| files.manager.transfer_progress())
     }
 
+    fn current_ai_state(&self) -> Option<&ServerAiState> {
+        self.selected_server
+            .and_then(|index| self.workspaces.get(index))
+            .map(|workspace| &workspace.ai)
+    }
+
+    fn current_ai_state_mut(&mut self) -> Option<&mut ServerAiState> {
+        self.selected_server
+            .and_then(|index| self.workspaces.get_mut(index))
+            .map(|workspace| &mut workspace.ai)
+    }
+
+    pub fn sync_current_ai_projection(&mut self) {
+        if let Some(ai) = self.current_ai_state() {
+            let busy = ai.busy;
+            let active_model = if ai.active_model.trim().is_empty() {
+                self.ai_config.model.clone()
+            } else {
+                ai.active_model.clone()
+            };
+            let pending_request = ai.pending_request.clone();
+            let pending_suggestion = ai.pending_suggestion.clone();
+            let editable_command = ai.editable_command.clone();
+            let show_command_dialog = ai.show_command_dialog;
+            let show_explanation_dialog = ai.show_explanation_dialog;
+            let explanation = ai.explanation.clone();
+
+            self.ai_busy = busy;
+            self.active_ai_model = active_model;
+            self.pending_ai_request = pending_request;
+            self.pending_suggestion = pending_suggestion;
+            self.editable_command = editable_command;
+            self.show_command_dialog = show_command_dialog;
+            self.show_ai_explanation_dialog = show_explanation_dialog;
+            self.ai_explanation = explanation;
+        } else {
+            self.ai_busy = false;
+            self.active_ai_model = self.ai_config.model.clone();
+            self.pending_ai_request.clear();
+            self.pending_suggestion = None;
+            self.editable_command.clear();
+            self.show_command_dialog = false;
+            self.show_ai_explanation_dialog = false;
+            self.ai_explanation = None;
+        }
+    }
+
+    fn update_current_ai_state(&mut self, update: impl FnOnce(&mut ServerAiState)) -> bool {
+        let Some(ai) = self.current_ai_state_mut() else {
+            self.sync_current_ai_projection();
+            return false;
+        };
+        update(ai);
+        self.sync_current_ai_projection();
+        true
+    }
+
     fn current_server(&self) -> Option<ServerProfile> {
         self.selected_server
             .and_then(|index| self.servers.get(index))
@@ -564,6 +617,7 @@ impl DesktopBackend {
             return;
         }
         self.selected_server = Some(index);
+        self.sync_current_ai_projection();
         if connected {
             if self
                 .workspaces
@@ -594,6 +648,7 @@ impl DesktopBackend {
             return;
         };
         self.selected_server = Some(index);
+        self.sync_current_ai_projection();
         let Some(workspace) = self.workspaces.get_mut(index) else {
             self.status_message = "请选择有效服务器".to_string();
             return;
@@ -938,8 +993,10 @@ impl DesktopBackend {
         self.show_server_form = false;
         self.show_tunnel_dialog = false;
         self.show_ai_settings = false;
-        self.show_command_dialog = false;
-        self.show_ai_explanation_dialog = false;
+        let _ = self.update_current_ai_state(|ai| {
+            ai.show_command_dialog = false;
+            ai.show_explanation_dialog = false;
+        });
         self.error_dialog = None;
         self.confirm_dialog = None;
     }
@@ -1257,7 +1314,10 @@ impl DesktopBackend {
     }
     pub fn poll_ai_events(&mut self) -> bool {
         let mut finished = None;
-        if let Some(rx) = &self.ai_rx {
+        if let Some(rx) = self
+            .current_ai_state()
+            .and_then(|ai| ai.suggestion_rx.as_ref())
+        {
             if let Ok(result) = rx.try_recv() {
                 finished = Some(result);
             }
@@ -1267,26 +1327,28 @@ impl DesktopBackend {
             return false;
         };
 
-        self.ai_busy = false;
-        self.ai_rx = None;
         match result {
             Ok(suggestion) => {
-                self.editable_command = suggestion.command.clone();
-                self.pending_suggestion = Some(suggestion);
-                self.pending_ai_request.clear();
-                self.close_popups();
-                self.show_command_dialog = true;
-                self.status_message = "状态已更新".to_string();
+                let _ = self.update_current_ai_state(|ai| {
+                    ai.busy = false;
+                    ai.suggestion_rx = None;
+                    ai.editable_command = suggestion.command.clone();
+                    ai.pending_suggestion = Some(suggestion);
+                    ai.pending_request.clear();
+                    ai.show_command_dialog = true;
+                });
+                self.status_message = "?????".to_string();
             }
             Err(error) => {
-                self.pending_ai_request.clear();
-                let message = if error.contains("AI 未按要求返回命令 JSON")
-                    || error.contains("AI 鏈寜瑕佹眰杩斿洖鍛戒护 JSON")
-                    || error.contains("AI response did not contain JSON")
-                {
-                    "AI 没按要求返回可执行命令，请重试一次。".to_string()
+                let _ = self.update_current_ai_state(|ai| {
+                    ai.busy = false;
+                    ai.suggestion_rx = None;
+                    ai.pending_request.clear();
+                });
+                let message = if error.contains("AI response did not contain JSON") {
+                    "AI ??????????????????".to_string()
                 } else {
-                    format!("操作失败：{error}")
+                    format!("?????{error}")
                 };
                 self.error_dialog = Some(message.clone());
                 self.status_message = message;
@@ -1297,7 +1359,10 @@ impl DesktopBackend {
 
     pub fn poll_ai_explanation_events(&mut self) -> bool {
         let mut finished = None;
-        if let Some(rx) = &self.ai_explanation_rx {
+        if let Some(rx) = self
+            .current_ai_state()
+            .and_then(|ai| ai.explanation_rx.as_ref())
+        {
             if let Ok(result) = rx.try_recv() {
                 finished = Some(result);
             }
@@ -1307,28 +1372,50 @@ impl DesktopBackend {
             return false;
         };
 
-        self.ai_busy = false;
-        self.ai_explanation_rx = None;
         match result {
             Ok(explanation) => {
-                self.ai_explanation = Some(sanitize_ai_explanation(explanation));
-                self.close_popups();
-                self.show_ai_explanation_dialog = false;
-                self.status_message = "AI 解释完成".to_string();
+                let explanation = sanitize_ai_explanation(explanation);
+                let _ = self.update_current_ai_state(|ai| {
+                    ai.busy = false;
+                    ai.explanation_rx = None;
+                    ai.explanation = Some(explanation);
+                    ai.show_explanation_dialog = false;
+                });
+                self.status_message = "AI ????".to_string();
             }
             Err(error) => {
-                self.error_dialog = Some(format!("AI 解释失败：{error}"));
-                self.status_message = format!("AI 解释失败：{error}");
+                let _ = self.update_current_ai_state(|ai| {
+                    ai.busy = false;
+                    ai.explanation_rx = None;
+                });
+                self.error_dialog = Some(format!("AI ?????{error}"));
+                self.status_message = format!("AI ?????{error}");
             }
         }
         true
     }
 
     pub fn cancel_pending_command(&mut self) {
-        self.show_command_dialog = false;
-        self.pending_suggestion = None;
-        self.pending_ai_request.clear();
-        self.status_message = "状态已更新".to_string();
+        let _ = self.update_current_ai_state(|ai| {
+            ai.show_command_dialog = false;
+            ai.pending_suggestion = None;
+            ai.pending_request.clear();
+        });
+        self.status_message = "?????".to_string();
+    }
+
+    pub fn dismiss_pending_command(&mut self) {
+        let _ = self.update_current_ai_state(|ai| {
+            ai.show_command_dialog = false;
+            ai.pending_suggestion = None;
+        });
+    }
+
+    pub fn clear_ai_explanation_for_current_server(&mut self) {
+        let _ = self.update_current_ai_state(|ai| {
+            ai.explanation = None;
+            ai.show_explanation_dialog = false;
+        });
     }
 
     pub fn save_ai_config(&mut self) {
@@ -1455,9 +1542,11 @@ impl DesktopBackend {
 
     pub fn set_model_from_list(&mut self, model: String) {
         self.ai_config.model = model.clone();
-        if !self.ai_busy {
-            self.active_ai_model = model;
-        }
+        let _ = self.update_current_ai_state(|ai| {
+            if !ai.busy {
+                ai.active_model = model;
+            }
+        });
     }
 
     pub fn refresh_files(&mut self, path: impl Into<String>) {
@@ -1517,9 +1606,12 @@ impl DesktopBackend {
         match store.save_provider_config(&self.ai_config) {
             Ok(()) => {
                 self.ai_configured = self.ai_config.api_key_encrypted.is_some();
-                if !self.ai_busy {
-                    self.active_ai_model = self.ai_config.model.clone();
-                }
+                let model = self.ai_config.model.clone();
+                let _ = self.update_current_ai_state(|ai| {
+                    if !ai.busy {
+                        ai.active_model = model;
+                    }
+                });
                 self.status_message = if self.ai_configured {
                     "AI 设置已保存".to_string()
                 } else {
@@ -1572,25 +1664,33 @@ impl DesktopBackend {
             Ok(_) => {
                 self.ai_configured = false;
                 self.close_popups();
-                self.error_dialog = Some("请先配置 AI 后再使用中文执行命令。".to_string());
-                self.status_message = "请先配置 AI".to_string();
+                self.error_dialog = Some("???? AI ???????????".to_string());
+                self.status_message = "???? AI".to_string();
                 return;
             }
             Err(error) => {
                 self.close_popups();
-                self.error_dialog = Some(format!("AI 配置读取失败：{error}"));
-                self.status_message = "操作失败".to_string();
+                self.error_dialog = Some(format!("AI ???????{error}"));
+                self.status_message = "????".to_string();
                 return;
             }
         };
 
         let request = input.clone();
         let (tx, rx) = mpsc::channel();
-        self.ai_rx = Some(rx);
-        self.ai_busy = true;
-        self.active_ai_model = config.model.clone();
-        self.pending_ai_request = input;
-        self.status_message = "正在生成命令".to_string();
+        if !self.update_current_ai_state(|ai| {
+            ai.suggestion_rx = Some(rx);
+            ai.busy = true;
+            ai.active_model = config.model.clone();
+            ai.pending_request = input;
+            ai.pending_suggestion = None;
+            ai.editable_command.clear();
+            ai.show_command_dialog = false;
+        }) {
+            self.status_message = "???????".to_string();
+            return;
+        }
+        self.status_message = "??????".to_string();
 
         thread::spawn(move || {
             let result = match tokio::runtime::Runtime::new() {
@@ -1612,7 +1712,7 @@ impl DesktopBackend {
                         .await
                         .map_err(|error| error.to_string())
                 }),
-                Err(error) => Err(format!("AI 运行时失败：{error}")),
+                Err(error) => Err(format!("AI ??????{error}")),
             };
             let _ = tx.send(result);
         });
@@ -1647,11 +1747,11 @@ impl DesktopBackend {
     pub fn start_ai_explanation(&mut self, selected_text: String) {
         let selected_text = selected_text.trim().to_string();
         if selected_text.is_empty() {
-            self.status_message = "请先选择要解释的终端文本".to_string();
+            self.status_message = "????????????".to_string();
             return;
         }
-        if self.ai_busy {
-            self.status_message = "AI 正在处理".to_string();
+        if self.current_ai_state().is_some_and(|ai| ai.busy) {
+            self.status_message = "AI ????".to_string();
             return;
         }
         let store = AiStore::new(app_data_dir());
@@ -1661,28 +1761,33 @@ impl DesktopBackend {
             Ok(_) => {
                 self.ai_configured = false;
                 self.close_popups();
-                self.error_dialog = Some("请先配置 AI 后再解释终端内容。".to_string());
-                self.status_message = "请先配置 AI".to_string();
+                self.error_dialog = Some("???? AI ?????????".to_string());
+                self.status_message = "???? AI".to_string();
                 return;
             }
             Err(error) => {
                 self.close_popups();
-                self.error_dialog = Some(format!("AI 配置读取失败：{error}"));
-                self.status_message = "AI 配置读取失败".to_string();
+                self.error_dialog = Some(format!("AI ???????{error}"));
+                self.status_message = "AI ??????".to_string();
                 return;
             }
         };
 
         let (tx, rx) = mpsc::channel();
-        self.ai_explanation_rx = Some(rx);
-        self.ai_busy = true;
-        self.pending_ai_request.clear();
-        self.pending_suggestion = None;
-        self.show_command_dialog = false;
-        self.active_ai_model = config.model.clone();
-        self.ai_explanation = None;
-        self.show_ai_explanation_dialog = false;
-        self.status_message = "AI 正在解释选中文本".to_string();
+        if !self.update_current_ai_state(|ai| {
+            ai.explanation_rx = Some(rx);
+            ai.busy = true;
+            ai.pending_request.clear();
+            ai.pending_suggestion = None;
+            ai.show_command_dialog = false;
+            ai.active_model = config.model.clone();
+            ai.explanation = None;
+            ai.show_explanation_dialog = false;
+        }) {
+            self.status_message = "???????".to_string();
+            return;
+        }
+        self.status_message = "AI ????????".to_string();
 
         thread::spawn(move || {
             let result = match tokio::runtime::Runtime::new() {
@@ -1724,10 +1829,10 @@ impl DesktopBackend {
                             risk_indicators: Vec::new(),
                         })
                     } else {
-                        Err("AI 未返回解释内容".to_string())
+                        Err("AI ???????".to_string())
                     }
                 }),
-                Err(error) => Err(format!("AI 运行时失败：{error}")),
+                Err(error) => Err(format!("AI ??????{error}")),
             };
             let _ = tx.send(result);
         });

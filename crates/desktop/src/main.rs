@@ -826,8 +826,8 @@ impl App {
                                             if let Some(text) = explain_text.clone() {
                                                 self.ai_explanation_anchor = explain_pos;
                                                 self.ai_explanation_dismissed = false;
-                                                self.backend.ai_explanation = None;
-                                                self.backend.show_ai_explanation_dialog = false;
+                                                self.backend
+                                                    .clear_ai_explanation_for_current_server();
                                                 self.backend.start_ai_explanation(text);
                                                 ctx.request_repaint();
                                             } else {
@@ -1005,7 +1005,7 @@ impl App {
             return;
         }
         let Some(suggestion) = self.backend.pending_suggestion.clone() else {
-            self.backend.show_command_dialog = false;
+            self.backend.dismiss_pending_command();
             return;
         };
 
@@ -1131,8 +1131,7 @@ impl App {
                     if terminal.connected {
                         terminal.send_command(&command);
                         self.backend.status_message = "命令已发送".to_string();
-                        self.backend.show_command_dialog = false;
-                        self.backend.pending_suggestion = None;
+                        self.backend.dismiss_pending_command();
                     } else {
                         self.backend.status_message = "未连接".to_string();
                     }
@@ -1211,7 +1210,7 @@ impl App {
         );
         if close_response.clicked() {
             self.ai_explanation_dismissed = true;
-            self.backend.ai_explanation = None;
+            self.backend.clear_ai_explanation_for_current_server();
             return;
         }
 
@@ -2266,6 +2265,7 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.sync_workspaces();
+        self.backend.sync_current_ai_projection();
         if self.backend.poll_terminal_events(ctx) {
             ctx.request_repaint();
         }
