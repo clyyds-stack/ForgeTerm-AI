@@ -91,6 +91,8 @@ impl ServerWorkspace {
 pub struct ServerTunnelState {
     pub draft: crate::backend::TunnelDraft,
     pub active: bool,
+    pub active_connections: usize,
+    pub last_error: Option<String>,
     pub handle: Option<TunnelHandle>,
 }
 

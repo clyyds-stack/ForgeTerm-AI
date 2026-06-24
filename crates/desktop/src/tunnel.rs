@@ -20,6 +20,8 @@ pub struct TunnelRequest {
 
 pub enum TunnelEvent {
     Stopped,
+    ConnectionOpened,
+    ConnectionClosed,
     ConnectionFailed(String),
 }
 
@@ -86,7 +88,7 @@ pub fn start_local_forward(request: TunnelRequest) -> Result<TunnelHandle, Strin
         })
         .map_err(|error| format!("隧道线程创建失败：{error}"))?;
 
-    match startup_rx.recv_timeout(Duration::from_secs(3)) {
+    match startup_rx.recv_timeout(Duration::from_secs(8)) {
         Ok(Ok(())) => Ok(TunnelHandle::new(shutdown_tx, event_rx)),
         Ok(Err(error)) => Err(error),
         Err(_) => Err("隧道启动超时".to_string()),
@@ -99,10 +101,13 @@ async fn run_local_forward(
     startup_tx: mpsc::SyncSender<Result<(), String>>,
     event_tx: mpsc::Sender<TunnelEvent>,
 ) -> Result<(), String> {
-    let bind_addr = SocketAddr::from(([127, 0, 0, 1], request.local_port));
-    let listener = TcpListener::bind(bind_addr)
-        .await
-        .map_err(|error| format!("本地端口绑定失败：{error}"))?;
+    let listener = match prepare_local_forward(&request).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            let _ = startup_tx.send(Err(error.clone()));
+            return Err(error);
+        }
+    };
     let _ = startup_tx.send(Ok(()));
 
     loop {
@@ -112,22 +117,26 @@ async fn run_local_forward(
 
         tokio::select! {
             accepted = listener.accept() => {
-                let (stream, originator_addr) = accepted
-                    .map_err(|error| format!("隧道接收连接失败：{error}"))?;
+                let (stream, originator_addr) =
+                    accepted.map_err(|error| format!("隧道接收连接失败：{error}"))?;
                 let server = request.server.clone();
                 let remote_host = request.remote_host.clone();
                 let remote_port = request.remote_port;
                 let event_tx = event_tx.clone();
                 tokio::spawn(async move {
+                    let _ = event_tx.send(TunnelEvent::ConnectionOpened);
                     if let Err(error) = forward_connection(
                         stream,
                         originator_addr,
                         server,
                         remote_host,
                         remote_port,
-                    ).await {
+                    )
+                    .await
+                    {
                         let _ = event_tx.send(TunnelEvent::ConnectionFailed(error));
                     }
+                    let _ = event_tx.send(TunnelEvent::ConnectionClosed);
                 });
             }
             _ = tokio::time::sleep(Duration::from_millis(50)) => {}
@@ -137,6 +146,18 @@ async fn run_local_forward(
     Ok(())
 }
 
+async fn prepare_local_forward(request: &TunnelRequest) -> Result<TcpListener, String> {
+    let bind_addr = SocketAddr::from(([127, 0, 0, 1], request.local_port));
+    let listener = TcpListener::bind(bind_addr)
+        .await
+        .map_err(|error| format!("本地端口绑定失败：{error}"))?;
+    let session = connect_ssh(&request.server).await?;
+    let _ = session
+        .disconnect(Disconnect::ByApplication, "", "English")
+        .await;
+    Ok(listener)
+}
+
 async fn forward_connection(
     mut stream: TcpStream,
     originator_addr: SocketAddr,
@@ -144,28 +165,7 @@ async fn forward_connection(
     remote_host: String,
     remote_port: u16,
 ) -> Result<(), String> {
-    let config = client::Config {
-        inactivity_timeout: Some(Duration::from_secs(30)),
-        keepalive_interval: Some(Duration::from_secs(15)),
-        keepalive_max: 3,
-        ..Default::default()
-    };
-    let mut session = client::connect(
-        Arc::new(config),
-        (server.host.as_str(), server.port),
-        TunnelClient,
-    )
-    .await
-    .map_err(|error| format!("SSH 连接失败：{error}"))?;
-
-    let auth = session
-        .authenticate_password(server.username, server.password)
-        .await
-        .map_err(|error| format!("SSH 认证失败：{error}"))?;
-    if !auth.success() {
-        return Err("SSH 认证失败：用户名或密码错误".to_string());
-    }
-
+    let session = connect_ssh(&server).await?;
     let mut channel = session
         .channel_open_direct_tcpip(
             remote_host.clone(),
@@ -223,4 +223,29 @@ async fn forward_connection(
         .disconnect(Disconnect::ByApplication, "", "English")
         .await;
     Ok(())
+}
+
+async fn connect_ssh(server: &ServerProfile) -> Result<client::Handle<TunnelClient>, String> {
+    let config = client::Config {
+        inactivity_timeout: Some(Duration::from_secs(30)),
+        keepalive_interval: Some(Duration::from_secs(15)),
+        keepalive_max: 3,
+        ..Default::default()
+    };
+    let mut session = client::connect(
+        Arc::new(config),
+        (server.host.as_str(), server.port),
+        TunnelClient,
+    )
+    .await
+    .map_err(|error| format!("SSH 连接失败：{error}"))?;
+
+    let auth = session
+        .authenticate_password(server.username.clone(), server.password.clone())
+        .await
+        .map_err(|error| format!("SSH 认证失败：{error}"))?;
+    if !auth.success() {
+        return Err("SSH 认证失败：用户名或密码错误".to_string());
+    }
+    Ok(session)
 }

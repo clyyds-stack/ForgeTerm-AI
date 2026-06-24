@@ -543,6 +543,27 @@ impl DesktopBackend {
             .is_some_and(|workspace| workspace.tunnel.active)
     }
 
+    pub fn current_tunnel_status_detail(&self) -> Option<String> {
+        let workspace = self.current_workspace()?;
+        let tunnel = &workspace.tunnel;
+        if tunnel.active {
+            let draft = &tunnel.draft;
+            let mut detail = format!(
+                "127.0.0.1:{} -> {}:{}",
+                draft.local_port, draft.remote_host, draft.remote_port
+            );
+            if tunnel.active_connections > 0 {
+                detail.push_str(&format!("，连接 {}", tunnel.active_connections));
+            }
+            Some(detail)
+        } else {
+            tunnel
+                .last_error
+                .as_ref()
+                .map(|error| format!("上次错误：{error}"))
+        }
+    }
+
     pub fn current_files(&self) -> Option<&FileWorkspace> {
         self.current_workspace().map(|workspace| &workspace.files)
     }
@@ -1309,6 +1330,8 @@ impl DesktopBackend {
                 if let Some(workspace) = self.workspaces.get_mut(server_index) {
                     workspace.tunnel.handle = Some(handle);
                     workspace.tunnel.active = true;
+                    workspace.tunnel.active_connections = 0;
+                    workspace.tunnel.last_error = None;
                 }
                 self.status_message =
                     format!("隧道已启动：127.0.0.1:{local_port} -> {remote_host}:{remote_port}");
@@ -1317,6 +1340,8 @@ impl DesktopBackend {
                 if let Some(workspace) = self.workspaces.get_mut(server_index) {
                     workspace.tunnel.handle = None;
                     workspace.tunnel.active = false;
+                    workspace.tunnel.active_connections = 0;
+                    workspace.tunnel.last_error = Some(error.clone());
                 }
                 self.status_message = format!("隧道启动失败：{error}");
             }
@@ -1362,6 +1387,7 @@ impl DesktopBackend {
         if let Some(workspace) = self.workspaces.get_mut(server_index) {
             workspace.tunnel.handle = None;
             workspace.tunnel.active = false;
+            workspace.tunnel.active_connections = 0;
         }
     }
 
@@ -1392,12 +1418,28 @@ impl DesktopBackend {
                 if let Some(workspace) = self.workspaces.get_mut(server_index) {
                     workspace.tunnel.handle = None;
                     workspace.tunnel.active = false;
+                    workspace.tunnel.active_connections = 0;
                 }
                 if self.selected_server == Some(server_index) {
                     self.status_message = "隧道已停止".to_string();
                 }
             }
+            TunnelEvent::ConnectionOpened => {
+                if let Some(workspace) = self.workspaces.get_mut(server_index) {
+                    workspace.tunnel.active_connections += 1;
+                    workspace.tunnel.last_error = None;
+                }
+            }
+            TunnelEvent::ConnectionClosed => {
+                if let Some(workspace) = self.workspaces.get_mut(server_index) {
+                    workspace.tunnel.active_connections =
+                        workspace.tunnel.active_connections.saturating_sub(1);
+                }
+            }
             TunnelEvent::ConnectionFailed(error) => {
+                if let Some(workspace) = self.workspaces.get_mut(server_index) {
+                    workspace.tunnel.last_error = Some(error.clone());
+                }
                 if self.selected_server == Some(server_index) {
                     self.status_message = format!("隧道连接失败：{error}");
                 }

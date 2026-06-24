@@ -1958,13 +1958,13 @@ impl App {
         if !self.backend.show_tunnel_dialog {
             return;
         }
-        let pos = popup_pos(ctx, &mut self.tunnel_pos, Vec2::new(340.0, 210.0));
+        let pos = popup_pos(ctx, &mut self.tunnel_pos, Vec2::new(340.0, 228.0));
         egui::Window::new("tunnel_dialog")
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
             .fixed_pos(pos)
-            .fixed_size(Vec2::new(340.0, 210.0))
+            .fixed_size(Vec2::new(340.0, 228.0))
             .frame(
                 Frame::NONE
                     .fill(Color32::from_rgb(17, 22, 30))
@@ -2015,6 +2015,10 @@ impl App {
                             .size(12.0)
                             .color(TokyoNight::COMMENT),
                     );
+                }
+                if let Some(detail) = self.backend.current_tunnel_status_detail() {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(detail).size(11.0).color(TokyoNight::COMMENT));
                 }
                 ui.add_space(12.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
