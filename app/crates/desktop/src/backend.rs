@@ -1133,21 +1133,6 @@ impl DesktopBackend {
         }
     }
 
-    pub fn rename_remote_entry(&mut self, entry: RemoteFileEntry, new_name: String) {
-        let Some(server) = self.current_server() else {
-            self.status_message = "?????".to_string();
-            return;
-        };
-        match self
-            .current_files_mut()
-            .map(|files| files.manager.rename_entry(server, entry, new_name))
-        {
-            Some(Ok(message)) => self.status_message = message,
-            Some(Err(error)) => self.status_message = format!("?????{error}"),
-            None => self.status_message = "?????".to_string(),
-        }
-    }
-
     pub fn poll_file_manager(&mut self) {
         let Some(files) = self.current_files_mut() else {
             return;
