@@ -25,18 +25,17 @@ impl OpenAiCompatibleProvider {
         model: &str,
         fast_model: &str,
         timeout_seconds: u64,
-    ) -> Self {
-        Self {
+    ) -> AiEngineResult<Self> {
+        Ok(Self {
             client: Client::builder()
                 .timeout(Duration::from_secs(timeout_seconds + 10))
-                .build()
-                .expect("reqwest Client should build"),
+                .build()?,
             base_url: base_url.trim_end_matches('/').to_string(),
             api_key: api_key.to_string(),
             model: model.to_string(),
             fast_model: fast_model.to_string(),
             timeout: Duration::from_secs(timeout_seconds),
-        }
+        })
     }
 
     fn chat_url(&self) -> String {

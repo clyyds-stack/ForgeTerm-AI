@@ -50,7 +50,7 @@ pub fn create_provider(
             &config.model,
             &config.fast_model,
             config.timeout_seconds,
-        ))),
+        )?)),
         other => Err(AiEngineError::Config(format!(
             "Unknown provider type: {other}"
         ))),
