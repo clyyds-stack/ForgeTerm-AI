@@ -10,6 +10,7 @@ use crate::remote_files::{
     RemoteTextFile, SftpWorkerRequest, SftpWorkerTx,
 };
 
+#[derive(Default)]
 pub struct FileManagerState {
     pub current_path: String,
     pub entries: Vec<RemoteFileEntry>,
@@ -46,22 +47,6 @@ impl FileEditorState {
     }
 }
 
-impl Default for FileManagerState {
-    fn default() -> Self {
-        Self {
-            current_path: String::new(),
-            entries: Vec::new(),
-            root_entries: Vec::new(),
-            selected_entry: None,
-            loading: false,
-            creating_dir: false,
-            new_dir_name: String::new(),
-            renaming_entry: None,
-            rename_name: String::new(),
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 pub struct TransferProgressState {
     pub direction: FileTransferDirection,
@@ -89,6 +74,7 @@ pub struct FileManagerPoll {
     pub error_dialog: Option<String>,
 }
 
+#[derive(Default)]
 pub struct RemoteFileManager {
     state: FileManagerState,
     cache: HashMap<String, RemoteDirectoryListing>,
@@ -97,20 +83,6 @@ pub struct RemoteFileManager {
     transfer_rx: Option<mpsc::Receiver<FileTransferEvent>>,
     transfer_progress: Option<TransferProgressState>,
     editor: FileEditorState,
-}
-
-impl Default for RemoteFileManager {
-    fn default() -> Self {
-        Self {
-            state: FileManagerState::default(),
-            cache: HashMap::new(),
-            sftp_worker: None,
-            pending_list: None,
-            transfer_rx: None,
-            transfer_progress: None,
-            editor: FileEditorState::default(),
-        }
-    }
 }
 
 impl RemoteFileManager {

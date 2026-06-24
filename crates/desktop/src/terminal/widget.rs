@@ -291,16 +291,17 @@ impl TerminalPanel {
                 response,
             };
         }
-        if input_response.has_focus() || response.has_focus() {
-            if self.input_buffer.is_empty() && self.forward_terminal_input_events(ctx) {
-                ctx.request_repaint_after(Duration::from_millis(120));
-                return TerminalRenderResult {
-                    submitted_line: self.submitted_line.take(),
-                    selected_text: self.selected_text(),
-                    selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
-                    response,
-                };
-            }
+        if (input_response.has_focus() || response.has_focus())
+            && self.input_buffer.is_empty()
+            && self.forward_terminal_input_events(ctx)
+        {
+            ctx.request_repaint_after(Duration::from_millis(120));
+            return TerminalRenderResult {
+                submitted_line: self.submitted_line.take(),
+                selected_text: self.selected_text(),
+                selection_tip_pos: self.selection_tip_pos(origin, cell_width, cell_height),
+                response,
+            };
         }
         if should_submit_terminal_input(
             enter_pressed,
@@ -726,8 +727,10 @@ mod tests {
     #[test]
     fn send_command_sends_single_pty_enter() {
         let (tx, rx) = mpsc::channel();
-        let mut terminal = TerminalPanel::default();
-        terminal.input_tx = Some(tx);
+        let terminal = TerminalPanel {
+            input_tx: Some(tx),
+            ..Default::default()
+        };
 
         terminal.send_command("ls");
 

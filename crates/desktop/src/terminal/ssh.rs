@@ -24,6 +24,15 @@ pub struct SshSession {
 
 struct NativeClient;
 
+struct RusshSessionParams {
+    host: String,
+    port: u16,
+    username: String,
+    password: String,
+    cols: u16,
+    rows: u16,
+}
+
 impl client::Handler for NativeClient {
     type Error = russh::Error;
 
@@ -62,12 +71,14 @@ impl SshSession {
                     .map_err(|error| format!("SSH runtime create failed: {error}"))
                     .and_then(|runtime| {
                         runtime.block_on(run_russh_session(
-                            host,
-                            port,
-                            username,
-                            password,
-                            cols,
-                            rows,
+                            RusshSessionParams {
+                                host,
+                                port,
+                                username,
+                                password,
+                                cols,
+                                rows,
+                            },
                             input_rx,
                             shutdown_rx,
                             event_tx.clone(),
@@ -92,12 +103,7 @@ impl SshSession {
 }
 
 async fn run_russh_session(
-    host: String,
-    port: u16,
-    username: String,
-    password: String,
-    cols: u16,
-    rows: u16,
+    params: RusshSessionParams,
     input_rx: mpsc::Receiver<SshInput>,
     shutdown_rx: mpsc::Receiver<()>,
     event_tx: mpsc::Sender<SshEvent>,
@@ -108,12 +114,16 @@ async fn run_russh_session(
         keepalive_max: 3,
         ..Default::default()
     };
-    let mut session = client::connect(Arc::new(config), (host.as_str(), port), NativeClient)
-        .await
-        .map_err(|error| format!("SSH connect failed: {error}"))?;
+    let mut session = client::connect(
+        Arc::new(config),
+        (params.host.as_str(), params.port),
+        NativeClient,
+    )
+    .await
+    .map_err(|error| format!("SSH connect failed: {error}"))?;
 
     let auth = session
-        .authenticate_password(username, password)
+        .authenticate_password(params.username, params.password)
         .await
         .map_err(|error| format!("SSH authentication failed: {error}"))?;
     if !auth.success() {
@@ -125,7 +135,15 @@ async fn run_russh_session(
         .await
         .map_err(|error| format!("SSH session channel create failed: {error}"))?;
     channel
-        .request_pty(true, "xterm-256color", cols as u32, rows as u32, 0, 0, &[])
+        .request_pty(
+            true,
+            "xterm-256color",
+            params.cols as u32,
+            params.rows as u32,
+            0,
+            0,
+            &[],
+        )
         .await
         .map_err(|error| format!("PTY request failed: {error}"))?;
     channel

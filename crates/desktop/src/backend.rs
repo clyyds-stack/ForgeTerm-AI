@@ -283,9 +283,7 @@ fn trim_ai_meta_advice(line: &str) -> Option<String> {
     .filter_map(|marker| line.find(marker))
     .min();
 
-    let Some(index) = cut_at else {
-        return None;
-    };
+    let index = cut_at?;
     let trimmed = line[..index]
         .trim()
         .trim_end_matches(['，', ',', '。', '.', '；', ';', '：', ':'])
@@ -1032,12 +1030,12 @@ impl DesktopBackend {
     }
 
     pub fn request_delete_remote_entry(&mut self, entry: RemoteFileEntry) {
-        let kind = if entry.is_dir { "??" } else { "??" };
+        let kind = if entry.is_dir { "目录" } else { "文件" };
         self.close_popups();
         self.confirm_dialog = Some(ConfirmDialog {
-            title: format!("??{kind}"),
-            message: format!("????{kind}?{}???", entry.name),
-            confirm_label: "??".to_string(),
+            title: format!("删除{kind}"),
+            message: format!("确定删除{kind}「{}」吗？", entry.name),
+            confirm_label: "删除".to_string(),
             action: ConfirmAction::DeleteRemoteEntry(entry),
         });
     }
@@ -1779,6 +1777,20 @@ fn servers_path() -> PathBuf {
     app_data_dir().join("servers.json")
 }
 
+fn is_natural_language_request(input: &str) -> bool {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    trimmed
+        .chars()
+        .any(|character| ('\u{4e00}'..='\u{9fff}').contains(&character))
+}
+
+pub fn is_ai_request(input: &str) -> bool {
+    is_natural_language_request(input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1879,18 +1891,4 @@ mod tests {
         assert!(context.contains("root@server:~# df -h"));
         assert!(!context.contains("secret-password"));
     }
-}
-
-fn is_natural_language_request(input: &str) -> bool {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    trimmed
-        .chars()
-        .any(|character| ('\u{4e00}'..='\u{9fff}').contains(&character))
-}
-
-pub fn is_ai_request(input: &str) -> bool {
-    is_natural_language_request(input)
 }

@@ -79,16 +79,9 @@ impl ServerWorkspace {
     }
 }
 
+#[derive(Default)]
 pub struct FileWorkspace {
     pub manager: RemoteFileManager,
-}
-
-impl Default for FileWorkspace {
-    fn default() -> Self {
-        Self {
-            manager: RemoteFileManager::default(),
-        }
-    }
 }
 
 impl FileWorkspace {

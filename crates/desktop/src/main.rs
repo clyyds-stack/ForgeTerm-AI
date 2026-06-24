@@ -2859,7 +2859,7 @@ fn highlight_code_span(
             let quote = ch;
             let mut end = start + ch.len_utf8();
             let mut escaped = false;
-            while let Some((index, next)) = chars.next() {
+            for (index, next) in chars.by_ref() {
                 end = index + next.len_utf8();
                 if escaped {
                     escaped = false;
@@ -3212,7 +3212,7 @@ fn file_table_cell_light(
         FileManagerLight::ROW_SELECTED
     } else if response.hovered() {
         FileManagerLight::ROW_HOVER
-    } else if row_index % 2 == 0 {
+    } else if row_index.is_multiple_of(2) {
         FileManagerLight::BG
     } else {
         FileManagerLight::ROW_ALT
@@ -3322,7 +3322,7 @@ fn file_table_name_cell_v3(
         FileManagerLight::ROW_SELECTED
     } else if response.hovered() {
         FileManagerLight::ROW_HOVER
-    } else if row_index % 2 == 0 {
+    } else if row_index.is_multiple_of(2) {
         FileManagerLight::BG
     } else {
         FileManagerLight::ROW_ALT
@@ -3419,7 +3419,7 @@ fn file_rename_row_cell_v3(
     is_dir: bool,
 ) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 27.0), Sense::hover());
-    let fill = if row_index % 2 == 0 {
+    let fill = if row_index.is_multiple_of(2) {
         FileManagerLight::ROW_SELECTED
     } else {
         Color32::from_rgb(18, 27, 40)
@@ -3582,7 +3582,7 @@ fn ai_explanation_tip_height(text: &str, width: f32) -> f32 {
     let chars_per_line = (content_width / 7.0).floor().max(18.0) as usize;
     let visual_lines: usize = text
         .lines()
-        .map(|line| (line.chars().count().max(1) + chars_per_line - 1) / chars_per_line)
+        .map(|line| line.chars().count().max(1).div_ceil(chars_per_line))
         .sum::<usize>()
         .max(1);
     (38.0 + visual_lines as f32 * 18.0).clamp(62.0, 300.0)

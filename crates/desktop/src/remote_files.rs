@@ -651,9 +651,7 @@ fn join_remote_path(base: &str, name: &str) -> String {
     if name.starts_with('/') {
         return name.to_string();
     }
-    if base == "/" {
-        format!("/{name}")
-    } else if base.is_empty() || base == "." {
+    if base == "/" || base.is_empty() || base == "." {
         format!("/{name}")
     } else {
         format!("{}/{}", base.trim_end_matches('/'), name)

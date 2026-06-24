@@ -1,19 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiEngineConfig {
     pub provider: ProviderConfig,
     pub behavior: BehaviorConfig,
-}
-
-impl Default for AiEngineConfig {
-    fn default() -> Self {
-        Self {
-            provider: ProviderConfig::default(),
-            behavior: BehaviorConfig::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
