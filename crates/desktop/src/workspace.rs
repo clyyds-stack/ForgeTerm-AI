@@ -89,6 +89,7 @@ impl ServerWorkspace {
 
 #[derive(Default)]
 pub struct ServerTunnelState {
+    // Kept per server so one tunnel cannot stop or overwrite another server's tunnel.
     pub draft: crate::backend::TunnelDraft,
     pub active: bool,
     pub active_connections: usize,
@@ -98,6 +99,7 @@ pub struct ServerTunnelState {
 
 #[derive(Default)]
 pub struct ServerAiState {
+    // AI task state is scoped to the server, while provider settings stay global.
     pub busy: bool,
     pub active_model: String,
     pub pending_request: String,

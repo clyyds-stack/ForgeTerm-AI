@@ -65,6 +65,7 @@ pub fn start_local_forward(request: TunnelRequest) -> Result<TunnelHandle, Strin
     let (shutdown_tx, shutdown_rx) = mpsc::channel();
     let (startup_tx, startup_rx) = mpsc::sync_channel(1);
 
+    // Run the async tunnel on its own thread so the egui frame loop never blocks.
     thread::Builder::new()
         .name("ssh-local-tunnel".to_string())
         .spawn(move || {
@@ -101,6 +102,7 @@ async fn run_local_forward(
     startup_tx: mpsc::SyncSender<Result<(), String>>,
     event_tx: mpsc::Sender<TunnelEvent>,
 ) -> Result<(), String> {
+    // Report startup success only after local bind and SSH authentication both work.
     let listener = match prepare_local_forward(&request).await {
         Ok(listener) => listener,
         Err(error) => {
@@ -166,6 +168,7 @@ async fn forward_connection(
     remote_port: u16,
 ) -> Result<(), String> {
     let session = connect_ssh(&server).await?;
+    // direct-tcpip asks the SSH server to open the remote side of this local tunnel.
     let mut channel = session
         .channel_open_direct_tcpip(
             remote_host.clone(),

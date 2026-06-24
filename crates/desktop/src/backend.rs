@@ -1298,6 +1298,7 @@ impl DesktopBackend {
             return;
         };
 
+        // Snapshot the draft before starting so UI edits do not race the tunnel request.
         let local_port = match draft.local_port.trim().parse::<u16>() {
             Ok(port) if port > 0 => port,
             _ => {
@@ -1393,6 +1394,7 @@ impl DesktopBackend {
 
     pub fn poll_tunnel_events(&mut self) -> bool {
         let mut received_event = None;
+        // Poll one tunnel event per frame; each workspace owns its server's tunnel handle.
         for (index, workspace) in self.workspaces.iter().enumerate() {
             if let Some(handle) = &workspace.tunnel.handle {
                 match handle.event_rx.try_recv() {
