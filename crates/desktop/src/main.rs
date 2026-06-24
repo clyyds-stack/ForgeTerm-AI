@@ -120,7 +120,7 @@ pub struct App {
     ai_settings_pos: Option<Pos2>,
     server_sheet_pos: Option<Pos2>,
     tunnel_pos: Option<Pos2>,
-    command_dialog_pos: Option<Pos2>,
+    file_editor_pos: Option<Pos2>,
     error_dialog_pos: Option<Pos2>,
     ai_explanation_anchor: Option<Pos2>,
     ai_explanation_dismissed: bool,
@@ -138,7 +138,7 @@ impl App {
             ai_settings_pos: None,
             server_sheet_pos: None,
             tunnel_pos: None,
-            command_dialog_pos: None,
+            file_editor_pos: None,
             error_dialog_pos: None,
             ai_explanation_anchor: None,
             ai_explanation_dismissed: false,
@@ -2037,7 +2037,7 @@ impl App {
         };
         let status = editor.status.clone();
         let size = Vec2::new(760.0, 520.0);
-        let pos = popup_pos(ctx, &mut self.command_dialog_pos, size);
+        let pos = popup_pos(ctx, &mut self.file_editor_pos, size);
 
         if ctx.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::S)) {
             self.backend.save_open_file_editor();
@@ -2062,7 +2062,7 @@ impl App {
             )
             .show(ctx, |ui| {
                 let width = ui.available_width();
-                drag_popup_title_bar(ui, &mut self.command_dialog_pos, width);
+                drag_popup_title_bar(ui, &mut self.file_editor_pos, width);
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(title)
