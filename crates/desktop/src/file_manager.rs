@@ -300,6 +300,8 @@ impl RemoteFileManager {
     pub fn create_directory(&mut self, server: ServerProfile) -> Result<String, String> {
         let name = self.state.new_dir_name.trim().to_string();
         if name.is_empty() || name.contains('/') || name.contains('\\') {
+            self.state.creating_dir = false;
+            self.state.new_dir_name.clear();
             return Ok("状态已更新".to_string());
         }
         let parent_path = self.current_path_or_root();
@@ -632,6 +634,21 @@ mod tests {
             .expect("invalid names are ignored as a UI no-op");
 
         assert_eq!(message, "状态已更新");
+        assert!(manager.pending_list.is_none());
+    }
+
+    #[test]
+    fn creating_empty_directory_cancels_create_row() {
+        let mut manager = RemoteFileManager::default();
+        manager.state.creating_dir = true;
+        manager.state.new_dir_name = "   ".to_string();
+
+        manager
+            .create_directory(server())
+            .expect("empty directory name is ignored as a UI no-op");
+
+        assert!(!manager.state.creating_dir);
+        assert!(manager.state.new_dir_name.is_empty());
         assert!(manager.pending_list.is_none());
     }
 

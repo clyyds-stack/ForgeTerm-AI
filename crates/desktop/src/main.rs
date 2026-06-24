@@ -1459,6 +1459,7 @@ impl App {
                     .id_salt("remote_table_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        ui.set_min_width(self.file_table_columns.widths.iter().sum::<f32>());
                         Grid::new("remote_file_table_v3")
                             .num_columns(6)
                             .spacing([0.0, 0.0])
@@ -1657,6 +1658,13 @@ impl App {
                                         && ui.input(|input| input.key_pressed(egui::Key::Enter))
                                     {
                                         create_dir_requested = true;
+                                    }
+                                    if response.lost_focus()
+                                        && self.file_state().is_some_and(|state| {
+                                            state.new_dir_name.trim().is_empty()
+                                        })
+                                    {
+                                        cancel_dir_requested = true;
                                     }
                                     if actions_response.clicked() {
                                         create_dir_requested = true;
