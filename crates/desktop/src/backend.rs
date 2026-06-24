@@ -1025,6 +1025,9 @@ impl DesktopBackend {
     }
     pub fn open_tunnel_dialog(&mut self) {
         self.close_popups();
+        if let Some(server) = self.current_server() {
+            self.tunnel_draft.remote_host = server.host;
+        }
         self.show_tunnel_dialog = true;
     }
 
@@ -2205,5 +2208,25 @@ mod tests {
         let refresh = backend.deferred_connection_refreshes.first().unwrap();
         assert!(refresh.metrics_at > Instant::now() + Duration::from_millis(1500));
         assert!(refresh.files_at > Instant::now() + Duration::from_millis(3500));
+    }
+
+    #[test]
+    fn tunnel_dialog_uses_selected_server_host_as_remote_host() {
+        let mut backend = DesktopBackend::new();
+        backend.servers = vec![ServerProfile {
+            name: "selected".to_string(),
+            host: "10.0.0.8".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: "pw".to_string(),
+        }];
+        backend.sync_server_state();
+        backend.selected_server = Some(0);
+        backend.tunnel_draft.remote_host = "127.0.0.1".to_string();
+
+        backend.open_tunnel_dialog();
+
+        assert_eq!(backend.tunnel_draft.remote_host, "10.0.0.8");
+        assert!(backend.show_tunnel_dialog);
     }
 }
