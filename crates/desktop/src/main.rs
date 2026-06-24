@@ -2036,7 +2036,11 @@ impl App {
             editor.name.clone()
         };
         let status = editor.status.clone();
-        let size = Vec2::new(760.0, 520.0);
+        let screen = ctx.screen_rect().shrink(12.0);
+        let size = Vec2::new(
+            760.0_f32.min(screen.width()),
+            520.0_f32.min(screen.height()),
+        );
         let pos = popup_pos(ctx, &mut self.file_editor_pos, size);
 
         if ctx.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::S)) {
@@ -2052,7 +2056,7 @@ impl App {
             .resizable(true)
             .title_bar(false)
             .fixed_pos(pos)
-            .default_size(size)
+            .fixed_size(size)
             .frame(
                 Frame::NONE
                     .fill(Color32::from_rgb(17, 22, 30))
@@ -2092,7 +2096,7 @@ impl App {
                     );
                 });
                 ui.add_space(8.0);
-                let editor_height = (ui.available_height() - 4.0).max(120.0);
+                let editor_height = (ui.available_height() - 4.0).clamp(80.0, 380.0);
                 if loading {
                     let editor_width = ui.available_width();
                     Frame::NONE
