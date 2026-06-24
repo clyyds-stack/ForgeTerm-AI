@@ -3032,13 +3032,25 @@ fn format_rate(bytes_per_sec: f32) -> String {
 }
 
 fn popup_pos(ctx: &Context, stored: &mut Option<Pos2>, size: Vec2) -> Pos2 {
-    *stored.get_or_insert_with(|| {
+    let pos = stored.get_or_insert_with(|| {
         let rect = ctx.screen_rect();
         Pos2::new(
             rect.center().x - size.x * 0.5,
             rect.center().y - size.y * 0.5,
         )
-    })
+    });
+    *pos = clamp_popup_pos(ctx, *pos, size);
+    *pos
+}
+
+fn clamp_popup_pos(ctx: &Context, pos: Pos2, size: Vec2) -> Pos2 {
+    let rect = ctx.screen_rect().shrink(8.0);
+    let max_x = (rect.right() - size.x).max(rect.left());
+    let max_y = (rect.bottom() - size.y).max(rect.top());
+    Pos2::new(
+        pos.x.clamp(rect.left(), max_x),
+        pos.y.clamp(rect.top(), max_y),
+    )
 }
 
 fn drag_popup_title_bar(ui: &mut Ui, stored: &mut Option<Pos2>, width: f32) {
@@ -3048,6 +3060,12 @@ fn drag_popup_title_bar(ui: &mut Ui, stored: &mut Option<Pos2>, width: f32) {
         if let Some(pos) = stored {
             pos.x += delta.x;
             pos.y += delta.y;
+            let window_size = ui
+                .ctx()
+                .memory(|memory| memory.area_rect(ui.layer_id().id))
+                .map(|rect| rect.size())
+                .unwrap_or_else(|| Vec2::new(width, 32.0));
+            *pos = clamp_popup_pos(ui.ctx(), *pos, window_size);
         }
     }
     ui.painter().rect_filled(rect, 0.0, Color32::TRANSPARENT);
