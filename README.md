@@ -2,6 +2,8 @@
 
 AI Operations Assistant is a Rust desktop tool for managing SSH servers, browsing remote files, creating local port tunnels, and using a configurable AI provider to assist with operations work.
 
+![ForgeTerm AI main interface](docs/images/forgeterm-ai-main.png)
+
 ## Features
 
 - SSH server profile management
