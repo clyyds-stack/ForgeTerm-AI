@@ -56,25 +56,3 @@ cargo build -p ai-operations-assistant-desktop
 ## AI 配置
 
 项目使用自定义 OpenAI-Compatible Provider。AI Provider 配置全局共享，但每台服务器的 AI 忙碌状态、任务上下文、解释结果和请求状态相互隔离。
-
-## 安全说明
-
-- 不要提交 `.env`、本地缓存、日志或构建产物。
-- 不要提交真实 SSH 密码或 API Key。
-- `.gitignore` 已忽略 `target/`、`node_modules/`、`dist/`、`.scratch/` 和环境变量文件。
-
-## 上传到 GitHub
-
-在 GitHub 创建空仓库后，添加远程地址并推送：
-
-```bash
-git remote add origin https://github.com/YOUR_NAME/ai-operations-assistant.git
-git push -u origin master
-```
-
-如果要使用 `main` 分支：
-
-```bash
-git branch -M main
-git push -u origin main
-```
