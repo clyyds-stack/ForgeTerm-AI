@@ -2307,6 +2307,8 @@ fn apply_tokyo_theme(ctx: &Context) {
     style.visuals.dark_mode = true;
     style.visuals.panel_fill = TokyoNight::BG;
     style.visuals.window_fill = TokyoNight::SURFACE1;
+    style.visuals.window_stroke = Stroke::NONE;
+    style.visuals.popup_shadow = eframe::epaint::Shadow::NONE;
     style.visuals.extreme_bg_color = TokyoNight::BG_DARK;
     style.visuals.faint_bg_color = TokyoNight::SURFACE1;
     style.visuals.widgets.inactive.bg_fill = TokyoNight::SURFACE2;
